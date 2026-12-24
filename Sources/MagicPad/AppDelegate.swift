@@ -155,6 +155,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             (updateItem, "arrow.down.circle"), (quitItem, "xmark.rectangle"),
         ] {
             item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            // macOS 27 hides the icons of menu items unless they ask for .visible, which is 1. Set by
+            // name, because the command line tools on that Mac can be older and not know it yet.
+            if item.responds(to: NSSelectorFromString("setPreferredImageVisibility:")) {
+                item.setValue(1, forKey: "preferredImageVisibility")
+            }
         }
         item.menu = menu
         statusItem = item
