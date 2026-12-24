@@ -23,6 +23,8 @@ final class SlideTracker: @unchecked Sendable {
     enum Event {
         /// A press only does something in the volume area.
         case began(canPress: Bool)
+        /// The volume when the slide began, or nil when the output has no volume control.
+        case found(Double?)
         case changed(Double)
         case noVolumeControl
         case skipped(Skip)
@@ -118,6 +120,7 @@ final class SlideTracker: @unchecked Sendable {
             send { $0.events.append(.began(canPress: true)) }
             let level = volume.begin()
             hasVolume = level != nil
+            send { $0.events.append(.found(level)) }
             return level ?? 0
         }
 

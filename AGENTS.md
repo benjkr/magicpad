@@ -24,6 +24,8 @@ volume, press there to play or pause, or swipe under it to change songs. `README
 | `Sources/MagicPad/SlideTracker.swift` | Turns fingers into volume and skipped songs on the trackpad's thread, and reports to the main thread what to show |
 | `Sources/MagicPad/SystemVolume.swift` | The volume, changed in the background |
 | `Sources/MagicPad/AppDelegate.swift` | Starts everything, the menu, shows what `SlideTracker` reports |
+| `Sources/MagicPad/MediaControl.swift`, `PlaybackState.swift` | Play and pause, and whether something is playing: a script in `osascript` that stays open, because macOS only tells Apple's own programs |
+| `Sources/MagicPad/Overlay.swift` | The popup in the corner: the volume, whose bar folds up into the play or pause symbol, and skipped songs |
 | `Sources/MagicPad/Trackpads.swift` | Fingers, from the private MultitouchSupport framework |
 | `Sources/MagicPad/TrackpadAreaWindow.swift`, `TrackpadScene.swift`, `Stage.swift` | The Trackpad Areas window, and what its Try button starts. The code and this file call that Practice. |
 | `Sources/MagicPad/Plate.swift` | How an area looks: a plate of glass on top of the trackpad |
@@ -70,7 +72,6 @@ ignores, so they exist only on that PC. Run them from that folder in Git Bash. T
    is a dev build whose fingers come from a script instead of a trackpad.
 3. **Test** (about 20 seconds): `python fast.py` runs the live checks and the unit tests. All must pass. After changing
    `MagicPadCore` or its tests, first run `python mkunit.py <project folder> && bash helpers.sh`, and correct the number of tests in `fast.py`.
-   `fast_songs.py` is the version that also checks the song area.
    Before a release, also run `bash tools27.sh <project folder>`: it builds as if with the tools for macOS 27, which the test Mac doesn't have.
 4. **Test updating**, if that changed: `PROJECT=<project folder> bash updpack.sh`, then `python upd.py same`, `bad` and `good`. This uses local files. `good` takes
    about 10 seconds. Run `updpack.sh` again after `good`, because that replaces the test copy.
@@ -92,6 +93,7 @@ Good to know:
 |---|---|
 | `python film.py glass dark "Big Sur.madesktop"` | The window, Practice and a slide (about 20 seconds) |
 | `python filmarea.py dark` (or `light`) | Moving and resizing the volume area, Practice, a slide and Reset Areas (about 20 seconds) |
+| `python filmplay.py dark` (or `light`) | Tapping to pause and play, and a slide right after (about 20 seconds). `-zoom.mp4` also shows the popup enlarged, `-sheet.png` its steps. |
 | `python filmsongs.py dark` (or `light`) | From the menu: moving the song area, Practice, swiping both ways, and the song that plays before and after (about 40 seconds) |
 | `bash failpack.sh <project folder>`, then `python failtest.py film 1654,227` | An update that fails, and Copy for Agent. What it copied is in `p/prompt.txt`. |
 | `python filmupd.py` | A complete update from GitHub, uncut (about 30 seconds). Needs an older release built in `~/v020` on the Mac. |

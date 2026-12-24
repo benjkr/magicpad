@@ -18,6 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         options: .userInitiatedAllowingIdleSystemSleep, reason: "Reacting to the trackpad")
     /// One touch plays or pauses at most once, even if it is seen both as a tap and as a click.
     private var hasPressed = false
+    /// The volume as of the latest slide, or nil when the output has no volume control.
+    private var volume: Double?
 
     private var statusItem: NSStatusItem?
     private var updater: Updater?
@@ -75,7 +77,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 pointer.engage()
                 overlay.prepare()
                 checkSlide(after: SlideTracker.quietLimit)
+            case .found(let level):
+                volume = level
             case .changed(let level):
+                volume = level
                 overlay.show(.volume(level))
             case .noVolumeControl:
                 overlay.show(.noVolumeControl)
@@ -106,9 +111,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !hasPressed, !tracker.isMoving else { return }
         hasPressed = true
         if debug { print("play/pause") }
-        MediaControl.togglePlayPause()
-        overlay.show(.playPause)
-        overlay.hide()
+        MediaControl.togglePlayPause { [weak self] isPlaying in
+            guard let self else { return }
+            if debug { print("now playing: \(isPlaying.map(String.init) ?? "unknown")") }
+            // A slide may have started in the meantime.
+            guard !tracker.isMoving else { return }
+            overlay.show(.playback(isPlaying: isPlaying, volume: volume))
+            overlay.hide()
+        }
     }
 
     /// Never leaves the pointer locked if the trackpad goes quiet or disconnects.

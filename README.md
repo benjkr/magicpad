@@ -7,7 +7,8 @@ into a place to swipe to the next or previous song. You can move both anywhere o
 
 Hold the **right Option** key and slide one finger along the top edge: right is louder, left is quieter.
 Sliding the full width covers the whole range. Press or tap once instead of sliding to play or pause
-whatever is playing. Without the key, the trackpad works as usual.
+whatever is playing: the volume bar in the popup folds up into a play or pause symbol, depending on what you
+just did. Without the key, the trackpad works as usual.
 
 To change songs, hold right Option and swipe in the area right under that: from left to right for the next song,
 from right to left for the previous one. Each swipe skips one song. Many music apps first go back to the start of
@@ -64,7 +65,9 @@ It prints how many trackpads it found, whether it sees the key, and each finger'
 
 - Finger positions come from Apple's private MultitouchSupport framework, because macOS has no public
   way to read them. This rules out the Mac App Store, and a macOS update could break it.
-- Play/pause and changing songs go through Apple's private MediaRemote framework, for the same reason.
+- Play/pause and changing songs go through Apple's private MediaRemote framework, for the same reason. Since macOS 15.4
+  only Apple's own programs can ask it whether something is playing, so a small script in Apple's `osascript` does that. It starts
+  and stops with MagicPad. If macOS doesn't say, the popup shows one symbol for both.
 - The glass shows the windows behind it live, without recording the screen. The soft blur uses a private
   layer type, and falls back to a standard material if a macOS update removes it.
 - It is designed not to need the Accessibility permission.
