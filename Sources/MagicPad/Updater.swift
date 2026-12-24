@@ -76,7 +76,7 @@ final class Updater {
     /// time the button is clicked, and still about this update if another one is started.
     private func report(on error: Error) -> Task<String, Never> {
         var report = FailureReport(
-            repository: Self.repository, installed: current?.description, new: found?.description,
+            installed: current?.description, new: found?.description,
             step: bubble.step, error: error.localizedDescription, date: Date(), system: [],
             log: try? String(contentsOf: Self.log, encoding: .utf8), home: NSHomeDirectory())
         return Task {
