@@ -1,0 +1,89 @@
+import AppKit
+import SwiftUI
+
+// Glass shows and bends whatever is behind it on the screen, also other apps' windows, as long as
+// its own window is transparent. macOS only draws clear glass in the active window and frosts it
+// everywhere else, so these windows always say they look active. Should a macOS update rename
+// the property, the glass is frosted again and nothing else changes.
+
+class GlassWindow: NSWindow {
+    @objc(hasKeyAppearance) var looksActive: Bool { true }
+}
+
+final class GlassPanel: NSPanel {
+    @objc(hasKeyAppearance) var looksActive: Bool { true }
+}
+
+/// Liquid Glass on macOS 26 and later, and the closest earlier look before that.
+extension View {
+    /// Bends what is behind it.
+    @ViewBuilder
+    func glass(in shape: some Shape, tint: Color? = nil) -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            glassEffect(.clear.tint(tint), in: shape)
+        } else {
+            background(.ultraThinMaterial, in: shape)
+        }
+        #else
+        background(.ultraThinMaterial, in: shape)
+        #endif
+    }
+
+    /// Glass for text and controls, like in Control Center: the thin material blurs what is behind
+    /// it, so they are readable on anything.
+    func panelGlass(in shape: some Shape) -> some View {
+        modifier(PanelGlass(shape: shape))
+    }
+
+    @ViewBuilder
+    func glassButton(isProminent: Bool = false) -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            if isProminent {
+                buttonStyle(.glassProminent).buttonBorderShape(.capsule).controlSize(.large)
+            } else {
+                buttonStyle(.glass).buttonBorderShape(.capsule).controlSize(.large)
+            }
+        } else {
+            controlSize(.large)
+        }
+        #else
+        controlSize(.large)
+        #endif
+    }
+}
+
+private struct PanelGlass<S: Shape>: ViewModifier {
+    let shape: S
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        content
+            .glass(in: shape, tint: colorScheme == .dark ? .black.opacity(0.2) : .white.opacity(0.3))
+            .background(.ultraThinMaterial, in: shape)
+    }
+}
+
+/// The light that catches the top and bottom edge of a piece of glass, like in Control Center.
+struct GlassRim<S: InsettableShape>: View {
+    let shape: S
+    var strength = 1.0
+
+    var body: some View {
+        shape
+            .strokeBorder(
+                LinearGradient(
+                    stops: [
+                        .init(color: .white.opacity(0.55 * strength), location: 0),
+                        .init(color: .white.opacity(0.12), location: 0.3),
+                        .init(color: .white.opacity(0.12), location: 0.7),
+                        .init(color: .white.opacity(0.45 * strength), location: 1),
+                    ],
+                    startPoint: .top, endPoint: .bottom),
+                lineWidth: 1)
+            // Keeps the edge visible on white.
+            .background(shape.stroke(.black.opacity(0.3), lineWidth: 1))
+            .allowsHitTesting(false)
+    }
+}

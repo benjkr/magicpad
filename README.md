@@ -2,4 +2,59 @@
 
 # MagicPad
 
-Created in [T3 Code](https://t3.codes).
+A Mac menu bar app that turns the top edge of the trackpad into a volume slider.
+
+Hold the **right Option** key and slide one finger along the top edge: right is louder, left is quieter.
+Sliding the full width covers the whole range. Press or tap once instead of sliding to play or pause
+whatever is playing. Without the key, the trackpad works as usual.
+
+By default the volume moves with your finger from wherever it is now. With **Jump to Finger Position**
+turned on in the menu, the edge acts as a fixed scale: far left is 0% and far right is 100%.
+
+To see or change where the area is, choose **Trackpad Area…** in the menu. The window shows your trackpad with
+the volume area colored. Drag the area's left, right or bottom edge to resize it. The full width of the area
+always covers the whole volume range. Changes apply immediately and are remembered.
+
+Click **Practice** in that window to fill the screen and see your fingers live. The pointer hides and stays put
+until you press **Esc** or switch to another app. Right Option still works as usual meanwhile.
+
+## Install
+
+Needs macOS 13 or later. This builds MagicPad on your Mac, puts it in Applications and starts it:
+
+```sh
+git clone https://github.com/benjkr/magicpad.git
+cd magicpad
+bash build-run.sh --install
+```
+
+The script offers to install Apple's command line tools if they are missing. Without `--install`, it only
+builds and starts `build/MagicPad.app`. To start MagicPad with your Mac, add it in
+System Settings > General > Login Items.
+
+## Update
+
+Choose **Check for Updates…** in the menu. If there is a newer [release](https://github.com/benjkr/magicpad/releases),
+MagicPad downloads its source, builds it on your Mac, replaces itself and restarts. If the build fails, the
+version you have stays as it is. MagicPad only goes online when you choose this.
+
+## If something doesn't work
+
+Run this and slide with right Option held:
+
+```sh
+bash build-run.sh --debug
+```
+
+It prints how many trackpads it found, whether it sees the key, and each finger's position
+(`y` is above 0.8 in the standard volume area).
+
+## How it works
+
+- Finger positions come from Apple's private MultitouchSupport framework, because macOS has no public
+  way to read them. This rules out the Mac App Store, and a macOS update could break it.
+- Play/pause goes through Apple's private MediaRemote framework, for the same reason.
+- The glass shows the windows behind it live, without recording the screen. The soft blur uses a private
+  layer type, and falls back to a standard material if a macOS update removes it.
+- It is designed not to need the Accessibility permission.
+- The slide logic is in `Sources/MagicPadCore`. Test it with `swift test` (needs Xcode on a Mac, and also runs on Linux).
