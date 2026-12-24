@@ -18,12 +18,37 @@ enum MediaControl {
 
     private static let queue = DispatchQueue(label: "MagicPad.media", qos: .userInteractive)
 
-    /// Loads the framework ahead of time, so the first press doesn't have to wait for it.
+    /// Only used on the queue, like the two below.
+    private static let state = PlaybackState()
+    /// What the last press led to, and when.
+    private static var lastPress: (isPlaying: Bool, time: DispatchTime)?
+    /// How long an app gets to report that it reacted to a press.
+    private static let settling = DispatchTimeInterval.seconds(1)
+
+    /// Gets everything ready ahead of time, so the first press doesn't have to wait for it.
     static func prepare() {
-        queue.async { _ = sendCommand }
+        queue.async {
+            _ = sendCommand
+            state.start()
+        }
     }
 
-    static func togglePlayPause() {
-        queue.async { _ = sendCommand?(togglePlayPauseCommand, nil) }
+    /// Calls back on the main thread with whether it plays now, or nil if macOS doesn't tell.
+    static func togglePlayPause(_ completion: @escaping @MainActor (Bool?) -> Void) {
+        queue.async {
+            // Asked before the press, because apps take a moment to react to it. For the same reason,
+            // a quick second press goes by what the first one did.
+            let wasPlaying: Bool?
+            if let lastPress, DispatchTime.now() < lastPress.time + settling {
+                wasPlaying = lastPress.isPlaying
+            } else {
+                wasPlaying = state.isPlaying()
+            }
+            _ = sendCommand?(togglePlayPauseCommand, nil)
+            let isPlaying = wasPlaying.map { !$0 }
+            lastPress = isPlaying.map { ($0, .now()) }
+            DispatchQueue.main.async { MainActor.assumeIsolated { completion(isPlaying) } }
+            state.restartIfNeeded()
+        }
     }
 }

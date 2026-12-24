@@ -15,6 +15,8 @@ final class SlideTracker: @unchecked Sendable {
 
     enum Event {
         case began
+        /// The volume when the slide began, or nil when the output has no volume control.
+        case found(Double?)
         case changed(Double)
         case noVolumeControl
         case ended(wasTap: Bool)
@@ -99,6 +101,7 @@ final class SlideTracker: @unchecked Sendable {
             send { $0.events.append(.began) }
             let level = volume.begin()
             hasVolume = level != nil
+            send { $0.events.append(.found(level)) }
             return level ?? 0
         }
 
