@@ -176,8 +176,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(jumpItem)
         menu.addItem(.separator())
         menu.addItem(updateItem)
-        menu.addItem(NSMenuItem(
-            title: "Quit MagicPad", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        let quitItem = NSMenuItem(
+            title: "Quit MagicPad", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(quitItem)
+        // macOS 26 gives Quit an icon by itself, and items without one would not line up with it.
+        for (item, symbol) in [
+            (areaItem, "rectangle.topthird.inset.filled"), (jumpItem, "hand.point.up.left"),
+            (updateItem, "arrow.down.circle"), (quitItem, "xmark.rectangle"),
+        ] {
+            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        }
         item.menu = menu
         statusItem = item
         updater = item.button.map(Updater.init)
