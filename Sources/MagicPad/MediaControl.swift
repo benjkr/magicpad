@@ -1,5 +1,6 @@
 import CoreFoundation
 import Darwin
+import Dispatch
 
 /// Plays or pauses whatever app is playing, like the play/pause key on the keyboard.
 /// This uses Apple's private MediaRemote framework, because pressing that key from an app
@@ -15,9 +16,14 @@ enum MediaControl {
         return unsafeBitCast(address, to: SendCommand.self)
     }()
 
-    /// Returns false if macOS did not take the command.
-    @discardableResult
-    static func togglePlayPause() -> Bool {
-        sendCommand?(togglePlayPauseCommand, nil) ?? false
+    private static let queue = DispatchQueue(label: "MagicPad.media", qos: .userInteractive)
+
+    /// Loads the framework ahead of time, so the first press doesn't have to wait for it.
+    static func prepare() {
+        queue.async { _ = sendCommand }
+    }
+
+    static func togglePlayPause() {
+        queue.async { _ = sendCommand?(togglePlayPauseCommand, nil) }
     }
 }

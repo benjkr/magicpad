@@ -77,16 +77,19 @@ public struct VolumeStrip {
         if !current.isMoving {
             // When jumping, resting on a spot also counts, once it is too long to be a tap.
             let hasRested = jumpsToFinger && time - current.startTime > Self.tapLimit
-            guard abs(touch.x - current.lastX) >= Self.deadZone || hasRested else { return nil }
+            let distance = touch.x - current.lastX
+            guard abs(distance) >= Self.deadZone || hasRested else { return nil }
             current.isMoving = true
-        } else {
-            let range = area.usableX
-            let width = range.upperBound - range.lowerBound
-            let target = jumpsToFinger
-                ? (touch.x - range.lowerBound) / width
-                : current.level + (touch.x - current.lastX) / width
-            current.level = min(max(target, 0), 1)
+            // What goes beyond the dead zone counts right away, so the volume starts without a delay
+            // and without a jump.
+            current.lastX += min(max(distance, -Self.deadZone), Self.deadZone)
         }
+        let range = area.usableX
+        let width = range.upperBound - range.lowerBound
+        let target = jumpsToFinger
+            ? (touch.x - range.lowerBound) / width
+            : current.level + (touch.x - current.lastX) / width
+        current.level = min(max(target, 0), 1)
         current.lastX = touch.x
         grip = current
         return current.level == previousLevel ? nil : .changed(current.level)

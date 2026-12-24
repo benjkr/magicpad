@@ -69,6 +69,18 @@ final class VolumeStripTests: XCTestCase {
         XCTAssertEqual(volume, 0.5)
     }
 
+    func testTheVolumeMovesInTheSameFrameTheSlideStarts() {
+        frame([finger(0.4)])
+        frame([finger(0.46)])
+        XCTAssertEqual(volume, 0.5 + (0.06 - VolumeStrip.deadZone) / 0.9, accuracy: 0.001)
+        frame([])
+        volume = 0.5
+        strip.jumpsToFinger = true
+        frame([finger(0.4)])
+        frame([finger(0.32)])
+        XCTAssertEqual(volume, 0.3, accuracy: 0.001)
+    }
+
     func testDriftingOutOfTheStripKeepsSliding() {
         frame([finger(0.4)])
         frame([finger(0.42, y: 0.7)])

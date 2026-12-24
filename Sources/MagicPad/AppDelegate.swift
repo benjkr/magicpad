@@ -5,20 +5,16 @@ import MagicPadCore
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static let jumpKey = "jumpsToFinger"
     private static let areaKey = "volumeArea"
-    /// Virtual key code of the right Option key.
-    private static let rightOptionKey: CGKeyCode = 61
-    /// Bit that marks the right Option key, as opposed to the left one, in the modifier flags.
-    private static let rightOptionFlag: UInt64 = 0x40
 
     private let debug = CommandLine.arguments.contains("--debug")
     private let overlay = Overlay()
     private var areaWindow: TrackpadAreaWindow?
-    private var strip = VolumeStrip()
+    private lazy var tracker = SlideTracker(debug: debug)
     private let pointer = PointerLock()
-    private var activeDevice: UInt?
-    /// Whether the current output accepted a volume when the slide began.
-    private var hasVolume = false
-    private var lastSetLevel = -1.0
+    /// Keeps macOS from slowing MagicPad down while none of its windows are visible, which is nearly
+    /// always. The Mac can still go to sleep.
+    private let staysResponsive = ProcessInfo.processInfo.beginActivity(
+        options: .userInitiatedAllowingIdleSystemSleep, reason: "Reacting to the trackpad")
     /// One touch plays or pauses at most once, even if it is seen both as a tap and as a click.
     private var hasPressed = false
 
@@ -31,19 +27,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         title: "", action: #selector(AppDelegate.checkForUpdates), keyEquivalent: "")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        strip.jumpsToFinger = UserDefaults.standard.bool(forKey: Self.jumpKey)
+        tracker.jumpsToFinger = UserDefaults.standard.bool(forKey: Self.jumpKey)
         if let saved = UserDefaults.standard.array(forKey: Self.areaKey) as? [Double], saved.count == 3 {
-            strip.area = VolumeArea(left: saved[0], right: saved[1], bottom: saved[2])
+            tracker.area = VolumeArea(left: saved[0], right: saved[1], bottom: saved[2])
         }
         buildMenu()
         pointer.onPress = { [weak self] in self?.press() }
 
-        Trackpads.onFrame = { [weak self] device, touches in
-            self?.handle(device: device, touches: touches)
-            self?.pointer.hold()
-            self?.updateAreaWindow(device: device, touches: touches)
+        tracker.onReport = { [weak self] report in
+            MainActor.assumeIsolated { self?.show(report) }
         }
-        Trackpads.restart()
+        tracker.start()
         if debug { print("MagicPad: \(Trackpads.count) trackpad(s) found") }
 
         #if DEV_BUILD
@@ -53,6 +47,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         #endif
 
         Trackpads.watchForNewTrackpads { [weak self] in self?.restartSoon() }
+        MediaControl.prepare()
+        overlay.warmUp()
         // Touch reports stop after sleep until the trackpad is started again.
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(restartSoon), name: NSWorkspace.didWakeNotification, object: nil)
@@ -64,55 +60,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: Sliding
 
-    private var isTriggerHeld: Bool {
-        CGEventSource.keyState(.combinedSessionState, key: Self.rightOptionKey)
-            || CGEventSource.flagsState(.combinedSessionState).rawValue & Self.rightOptionFlag != 0
-    }
-
-    private func handle(device: UInt, touches: [Touch]) {
-        if let activeDevice, activeDevice != device { return }
-        let held = isTriggerHeld
-        if debug { print("right option: \(held)  touches: \(touches)") }
-
-        let time = ProcessInfo.processInfo.systemUptime
-        let event = strip.update(touches: touches, triggerHeld: held, time: time) {
-            let level = SystemVolume.level
-            hasVolume = level != nil
-            return level ?? 0
-        }
-        switch event {
-        case .began:
-            activeDevice = device
-            lastSetLevel = -1
-            hasPressed = false
-            pointer.engage()
-        case .changed(let level) where hasVolume:
-            // Half-percent steps, plus the exact ends, are finer than anyone can hear.
-            if abs(level - lastSetLevel) >= 0.005 || level == 0 || level == 1 {
-                SystemVolume.set(level)
-                lastSetLevel = level
+    /// Shows what the fingers did. The volume itself is already on its way by now.
+    private func show(_ report: SlideTracker.Report) {
+        for event in report.events {
+            switch event {
+            case .began:
+                hasPressed = false
+                pointer.engage()
+                overlay.prepare()
+                checkSlide(after: SlideTracker.quietLimit)
+            case .changed(let level):
                 overlay.show(.volume(level))
+            case .noVolumeControl:
+                overlay.show(.noVolumeControl)
+            case .ended(let wasTap):
+                NSObject.cancelPreviousPerformRequests(
+                    withTarget: self, selector: #selector(checkSlide as () -> Void), object: nil)
+                pointer.release()
+                overlay.hide()
+                if wasTap { press() }
             }
-        case .ended(let wasTap):
-            finish()
-            if wasTap { press() }
-            return
-        default:
-            break
         }
+        pointer.hold()
 
-        if strip.isActive {
-            if strip.isMoving && !hasVolume { overlay.show(.noVolumeControl) }
-            // Never leave the pointer locked if the trackpad goes quiet or disconnects.
-            NSObject.cancelPreviousPerformRequests(
-                withTarget: self, selector: #selector(cancelSlide), object: nil)
-            perform(#selector(cancelSlide), with: nil, afterDelay: 0.5)
+        guard tracker.reportsTouches, let areaWindow else { return }
+        guard areaWindow.isVisible else {
+            tracker.reportsTouches = false
+            return
+        }
+        for (device, touches) in report.touches {
+            areaWindow.update(device: device, touches: touches, slide: report.slide)
         }
     }
 
     /// Plays or pauses, for a tap or a click in the volume area.
     private func press() {
-        guard !hasPressed, !strip.isMoving else { return }
+        guard !hasPressed, !tracker.isMoving else { return }
         hasPressed = true
         if debug { print("play/pause") }
         MediaControl.togglePlayPause()
@@ -120,26 +103,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         overlay.hide()
     }
 
-    private func updateAreaWindow(device: UInt, touches: [Touch]) {
-        guard let areaWindow else { return }
-        // While one trackpad is sliding, the other one is ignored here too.
-        if let activeDevice, activeDevice != device { return }
-        let slide = strip.touchID.map {
-            TrackpadAreaWindow.Slide(touchID: $0, level: hasVolume ? strip.level : nil)
-        }
-        areaWindow.update(device: device, touches: touches, slide: slide)
+    /// Never leaves the pointer locked if the trackpad goes quiet or disconnects.
+    @objc private func checkSlide() {
+        if let time = tracker.cancelIfQuiet() { checkSlide(after: time) }
     }
 
-    @objc private func cancelSlide() {
-        if strip.cancel() != nil { finish() }
-    }
-
-    private func finish() {
-        NSObject.cancelPreviousPerformRequests(
-            withTarget: self, selector: #selector(cancelSlide), object: nil)
-        activeDevice = nil
-        pointer.release()
-        overlay.hide()
+    private func checkSlide(after delay: Double) {
+        perform(#selector(checkSlide as () -> Void), with: nil, afterDelay: delay)
     }
 
     // MARK: Trackpad changes
@@ -152,7 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func restartNow() {
-        cancelSlide()
+        tracker.cancel()
         Trackpads.restart()
         areaWindow?.clear()
     }
@@ -194,24 +164,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuWillOpen(_ menu: NSMenu) {
         trackpadItem.title = Trackpads.count == 0
             ? "No trackpad found" : "Hold right ⌥, then slide for volume or press to play or pause"
-        jumpItem.state = strip.jumpsToFinger ? .on : .off
+        jumpItem.state = tracker.jumpsToFinger ? .on : .off
         updateItem.title = updater?.menuTitle ?? ""
     }
 
     @objc private func showArea() {
-        let window = areaWindow ?? TrackpadAreaWindow(area: strip.area) { [weak self] area in
-            self?.strip.area = area
+        let window = areaWindow ?? TrackpadAreaWindow(area: tracker.area) { [weak self] area in
+            self?.tracker.area = area
             UserDefaults.standard.set([area.left, area.right, area.bottom], forKey: Self.areaKey)
         }
         window.onPractice = { [weak self] in self?.pointer.staysFrozen = $0 }
         areaWindow = window
         window.show()
+        tracker.reportsTouches = true
     }
 
     @objc private func checkForUpdates() { updater?.check() }
 
     @objc private func toggleJump() {
-        strip.jumpsToFinger.toggle()
-        UserDefaults.standard.set(strip.jumpsToFinger, forKey: Self.jumpKey)
+        tracker.jumpsToFinger.toggle()
+        UserDefaults.standard.set(tracker.jumpsToFinger, forKey: Self.jumpKey)
     }
 }
