@@ -2,12 +2,12 @@ import AppKit
 import MagicPadCore
 import SwiftUI
 
-// The trackpad in the window is a canvas: what lies on it can be moved anywhere and resized. For now
-// that is only the volume area. Anything else that gets an area can be a `PadItem` too.
+// The trackpad in the window is a canvas: what lies on it can be moved anywhere and resized. Those are
+// the volume area and the song area. Anything else that gets an area can be a `PadItem` too.
 
 /// Something that lies on the trackpad.
 @MainActor
-final class PadItem {
+final class PadItem: Identifiable {
     /// How it is drawn right now.
     struct Look: Equatable {
         var area: PadArea
@@ -15,6 +15,8 @@ final class PadItem {
         var pull = CGSize.zero
         /// Whether it is being moved.
         var isLifted = false
+        /// Whether another item is being moved over it. Then it steps back, so that they don't mix.
+        var isCovered = false
     }
 
     /// Changes with every movement of the pointer, so only the window shows it.
@@ -22,20 +24,29 @@ final class PadItem {
     /// Where it was last put down. The full screen shows this, so dragging doesn't redraw it too.
     let resting: Live<Look>
     let standard: PadArea
+    /// Names of the symbols at its two ends.
+    let symbols: (left: String, right: String)
     private let onChange: (PadArea) -> Void
 
-    init(area: PadArea, standard: PadArea, onChange: @escaping (PadArea) -> Void) {
+    init(
+        area: PadArea, standard: PadArea, symbols: (left: String, right: String),
+        onChange: @escaping (PadArea) -> Void
+    ) {
         look = Live(Look(area: area))
         resting = Live(Look(area: area))
         self.standard = standard
+        self.symbols = symbols
         self.onChange = onChange
     }
 
     var area: PadArea { resting.value.area }
+    var isMoved: Bool { area != standard }
 
-    /// Follows the pointer, which moved by `distance` since it took hold of these edges.
-    func drag(_ edges: PadArea.Edges, by distance: CGSize, in size: CGSize) {
-        let area = area.dragged(edges, x: distance.width / size.width, y: -distance.height / size.height)
+    /// Follows the pointer, which moved by `distance` since it took hold of these edges. The edges stop
+    /// at the other areas. The whole item can go over them, and `putDown` finds it a free place.
+    func drag(_ edges: PadArea.Edges, by distance: CGSize, in size: CGSize, around others: [PadArea]) {
+        let area = area.dragged(
+            edges, x: distance.width / size.width, y: -distance.height / size.height, around: others)
         var look = Look(area: area)
         if edges == .all {
             let old = self.area.rect(in: size)
@@ -48,15 +59,28 @@ final class PadItem {
         self.look.set(look)
     }
 
+    func setCovered(_ isCovered: Bool) {
+        var look = look.value
+        look.isCovered = isCovered
+        self.look.set(look)
+    }
+
     /// Follows less and less, like a list that is pulled past its end.
     private static func resist(_ distance: CGFloat) -> CGFloat {
         let limit: CGFloat = 12
         return distance * 0.5 * limit / (abs(distance) * 0.5 + limit)
     }
 
-    /// Lets go of it, where it is or at `area`.
-    func putDown(at area: PadArea? = nil) {
-        let look = Look(area: area ?? self.look.value.area)
+    /// Lets go of it, in the nearest place that is free. Without one, it goes back to where it was.
+    func putDown(around others: [PadArea]) {
+        let area = look.value.area
+        // Resizing never goes over another area, so if it overlaps one, it already did before.
+        let isMove = look.value.isLifted
+        putDown(at: isMove ? area.clear(of: others) ?? self.area : area)
+    }
+
+    func putDown(at area: PadArea) {
+        let look = Look(area: area)
         let isStill = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         withAnimation(isStill ? nil : .spring(response: 0.35, dampingFraction: 0.72)) { self.look.set(look) }
         guard look != resting.value else { return }
@@ -98,6 +122,8 @@ extension View {
             .frame(width: frame.width, height: frame.height)
             .scaleEffect(look.isLifted ? 1.025 : 1)
             .animation(.spring(response: 0.25, dampingFraction: 0.7), value: look.isLifted)
+            .opacity(look.isCovered ? 0.15 : 1)
+            .animation(.easeOut(duration: 0.15), value: look.isCovered)
             .position(x: frame.midX, y: frame.midY)
             .frame(width: size.width, height: size.height)
             .allowsHitTesting(false)
@@ -163,6 +189,10 @@ final class CanvasView: NSView {
     var size = CGSize.zero
     private var drag: (item: PadItem, edges: PadArea.Edges, start: CGPoint)?
 
+    private func areas(around item: PadItem) -> [PadArea] {
+        items.filter { $0 !== item }.map(\.area)
+    }
+
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -196,7 +226,7 @@ final class CanvasView: NSView {
         let start = point(event)
         guard let (item, edges) = target(at: start) else { return }
         drag = (item, edges, start)
-        item.drag(edges, by: .zero, in: size)
+        item.drag(edges, by: .zero, in: size, around: areas(around: item))
         cursor(for: edges).set()
     }
 
@@ -204,13 +234,19 @@ final class CanvasView: NSView {
         guard let drag else { return }
         let point = point(event)
         drag.item.drag(
-            drag.edges, by: CGSize(width: point.x - drag.start.x, height: point.y - drag.start.y), in: size)
+            drag.edges, by: CGSize(width: point.x - drag.start.x, height: point.y - drag.start.y), in: size,
+            around: areas(around: drag.item))
+        let moved = drag.item.look.value
+        for item in items where item !== drag.item {
+            item.setCovered(moved.isLifted && moved.area.overlaps(item.area))
+        }
     }
 
     override func mouseUp(with event: NSEvent) {
         guard let item = drag?.item else { return }
         drag = nil
-        item.putDown()
+        item.putDown(around: areas(around: item))
+        items.forEach { $0.setCovered(false) }
         showCursor(event)
     }
 
