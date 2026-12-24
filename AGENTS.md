@@ -20,7 +20,7 @@ volume, press there to play or pause. `README.md` says what it does for users. T
 
 | Where | What |
 |---|---|
-| `Sources/MagicPadCore` | Logic without Apple frameworks: slides, area, versions, build progress. Has unit tests. |
+| `Sources/MagicPadCore` | Logic without Apple frameworks: slides, area, versions, build progress, the report about a failed update. Has unit tests. |
 | `Sources/MagicPad/SlideTracker.swift` | Turns fingers into volume on the trackpad's thread, and reports to the main thread what to show |
 | `Sources/MagicPad/SystemVolume.swift` | The volume, changed in the background |
 | `Sources/MagicPad/AppDelegate.swift` | Starts everything, the menu, shows what `SlideTracker` reports |
@@ -29,9 +29,12 @@ volume, press there to play or pause. `README.md` says what it does for users. T
 | `Sources/MagicPad/VolumeRegion.swift` | The volume area: a plate of glass on top of the trackpad, and its grips |
 | `Sources/MagicPad/Glass.swift`, `LiveBlur.swift` | Glass and blur |
 | `Sources/MagicPad/Updater.swift`, `UpdateBubble.swift`, `UpdateNotification.swift` | Check for Updates |
+| `Sources/MagicPad/SystemInfo.swift` | What Copy for Agent says about the Mac when an update fails |
 
 - It has to build with Apple's command line tools alone, without Xcode, and run on macOS 13 or later. Put newer
   features behind `#if compiler(>=6.2)` and `#available(macOS 26.0, *)`.
+- Never use `@State`. In the tools for macOS 27 it is a macro whose plugin only comes with Xcode, so users can't build the update.
+  0.2.5 had this mistake. Keep such values in `TrackpadModel`. Be just as careful with any other `@` or `#` that isn't used here yet.
 - Responsiveness is the point of this app. The path from finger to volume never waits for the main thread. A call to
   the audio system can take longer than the time between two finger reports, so never make one on the main thread. If something falls
   behind, it skips to the latest state and never works through a queue of old ones.
@@ -63,8 +66,9 @@ ignores, so they exist only on that PC. Run them from that folder in Git Bash. T
 2. **Build** (about 10 seconds): `./pushbuild.sh` copies the project over and builds it twice: `~/t/app` is the normal app, `~/t/live`
    is a dev build whose fingers come from a script instead of a trackpad.
 3. **Test** (about 20 seconds): `python fast.py` runs the live checks and the unit tests. All must pass. After changing
-   `MagicPadCore` or its tests, first run `python mkunit.py && bash helpers.sh`, and correct the number of tests in `fast.py`.
-4. **Test updating**, if that changed: `bash updpack.sh`, then `python upd.py same`, `bad` and `good`. This uses local files. `good` takes
+   `MagicPadCore` or its tests, first run `python mkunit.py <project folder> && bash helpers.sh`, and correct the number of tests in `fast.py`.
+   Before a release, also run `bash tools27.sh <project folder>`: it builds as if with the tools for macOS 27, which the test Mac doesn't have.
+4. **Test updating**, if that changed: `PROJECT=<project folder> bash updpack.sh`, then `python upd.py same`, `bad` and `good`. This uses local files. `good` takes
    about 10 seconds. Run `updpack.sh` again after `good`, because that replaces the test copy.
 
 5. **Test the "Updated" notification**, if that changed: `python notif.py allow` and `deny`.
@@ -82,6 +86,7 @@ Good to know:
 |---|---|
 | `python film.py glass dark "Big Sur.madesktop"` | The window, Practice and a slide (about 20 seconds) |
 | `python filmarea.py dark` (or `light`) | Resizing the volume area, Practice, a slide and Reset Area (about 20 seconds) |
+| `bash failpack.sh <project folder>`, then `python failtest.py film 1654,227` | An update that fails, and Copy for Agent. What it copied is in `p/prompt.txt`. |
 | `python filmupd.py` | A complete update from GitHub, uncut (about 30 seconds). Needs an older release built in `~/v020` on the Mac. |
 | `bash updpack.sh X.Y.Z name`, then `python filmupd.py local name` | The same for a version that isn't released yet, from local files. With a new name, macOS asks to allow notifications, like on a new Mac. |
 

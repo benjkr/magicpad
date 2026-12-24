@@ -13,12 +13,23 @@ final class UpdateBubble: NSObject, NSPopoverDelegate {
         /// What it is doing, and how much is done from 0 to 1.
         case working(String, Double)
         case updated(Version)
-        case failed(String, log: URL?)
+        /// The report is a prompt for a coding agent, with everything about this Mac and the update.
+        case failed(String, log: URL?, report: Task<String, Never>)
     }
 
+    @MainActor
     fileprivate final class Model: ObservableObject {
         @Published var state = State.idle
+        @Published var hasCopied = false
         var close: () -> Void = {}
+
+        func copy(_ report: Task<String, Never>) {
+            Task {
+                let text = await report.value
+                NSPasteboard.general.clearContents()
+                hasCopied = NSPasteboard.general.setString(text, forType: .string)
+            }
+        }
     }
 
     private let button: NSStatusBarButton
@@ -27,6 +38,12 @@ final class UpdateBubble: NSObject, NSPopoverDelegate {
     private var hasSettled = false
 
     var state: State { model.state }
+
+    /// What it is doing, in words.
+    var step: String {
+        guard case .working(let step, _) = model.state else { return "Checking for updates" }
+        return step.replacingOccurrences(of: "…", with: "")
+    }
 
     init(button: NSStatusBarButton) {
         self.button = button
@@ -42,6 +59,7 @@ final class UpdateBubble: NSObject, NSPopoverDelegate {
 
     func show(_ state: State) {
         model.state = state
+        model.hasCopied = false
         popover.behavior = .applicationDefined
         switch state {
         case .upToDate, .updated: popover.behavior = .transient  // A click anywhere closes it.
@@ -149,12 +167,26 @@ private struct BubbleView: View {
             .foregroundStyle(.secondary)
         case .updated(let version):
             text("MagicPad Is Updated", "You now have \(version).")
-        case .failed(let reason, let log):
+        case .failed(let reason, let log, let report):
             text("Couldn't Update", reason + "\n\nYour current version still works.")
             HStack(spacing: 8) {
                 Button("OK", action: model.close).buttonStyle(BubbleButton(isProminent: true))
+                Button { model.copy(report) } label: {
+                    // Both take up space, so that the button keeps its width.
+                    ZStack {
+                        Text("Copy for Agent").opacity(model.hasCopied ? 0 : 1)
+                        Label("Copied", systemImage: "checkmark").opacity(model.hasCopied ? 1 : 0)
+                    }
+                }
+                .buttonStyle(BubbleButton())
+                .help("Copies a prompt with the log and details about this Mac, to paste into a coding agent")
+                Spacer(minLength: 0)
                 if let log {
-                    Button("Show Log") { NSWorkspace.shared.open(log) }.buttonStyle(BubbleButton())
+                    Button { NSWorkspace.shared.open(log) } label: {
+                        Text("Show Log").foregroundStyle(Color.primary).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .fixedSize()
                 }
             }
         }
