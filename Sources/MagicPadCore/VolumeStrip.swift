@@ -27,7 +27,11 @@ public struct VolumeStrip {
     static let tapLimit = 0.3
 
     /// Where a slide has to start. Its full width covers the full volume range.
-    public var area = VolumeArea.standard
+    public var area = PadArea.standardVolume
+
+    /// Where the full volume range fits. A finger's center cannot reach the trackpad's physical
+    /// edges, so the range stops a little short of them.
+    private var usableX: ClosedRange<Double> { max(area.left, 0.05)...min(area.right, 0.95) }
 
     /// false: the volume moves by as much as the finger does, starting from the current volume.
     /// true: the volume jumps to the finger, left end 0% and right end 100%.
@@ -84,7 +88,7 @@ public struct VolumeStrip {
             // and without a jump.
             current.lastX += min(max(distance, -Self.deadZone), Self.deadZone)
         }
-        let range = area.usableX
+        let range = usableX
         let width = range.upperBound - range.lowerBound
         let target = jumpsToFinger
             ? (touch.x - range.lowerBound) / width

@@ -20,13 +20,14 @@ volume, press there to play or pause. `README.md` says what it does for users. T
 
 | Where | What |
 |---|---|
-| `Sources/MagicPadCore` | Logic without Apple frameworks: slides, area, versions, build progress, the report about a failed update. Has unit tests. |
+| `Sources/MagicPadCore` | Logic without Apple frameworks: slides, areas, versions, build progress, the report about a failed update. Has unit tests. |
 | `Sources/MagicPad/SlideTracker.swift` | Turns fingers into volume on the trackpad's thread, and reports to the main thread what to show |
 | `Sources/MagicPad/SystemVolume.swift` | The volume, changed in the background |
 | `Sources/MagicPad/AppDelegate.swift` | Starts everything, the menu, shows what `SlideTracker` reports |
 | `Sources/MagicPad/Trackpads.swift` | Fingers, from the private MultitouchSupport framework |
-| `Sources/MagicPad/TrackpadAreaWindow.swift`, `TrackpadScene.swift`, `Stage.swift` | The Trackpad Area window and Practice |
-| `Sources/MagicPad/VolumeRegion.swift` | The volume area: a plate of glass on top of the trackpad, and its grips |
+| `Sources/MagicPad/TrackpadAreaWindow.swift`, `TrackpadScene.swift`, `Stage.swift` | The Trackpad Area window, and what its Try button starts. The code and this file call that Practice. |
+| `Sources/MagicPad/VolumeRegion.swift` | The volume area: a plate of glass on top of the trackpad |
+| `Sources/MagicPad/PadCanvas.swift` | Moving and resizing what lies on the trackpad. More things than the volume area will come, so keep it independent of volume. |
 | `Sources/MagicPad/Glass.swift`, `LiveBlur.swift` | Glass and blur |
 | `Sources/MagicPad/Updater.swift`, `UpdateBubble.swift`, `UpdateNotification.swift` | Check for Updates |
 | `Sources/MagicPad/SystemInfo.swift` | What Copy for Agent says about the Mac when an update fails |
@@ -39,7 +40,8 @@ volume, press there to play or pause. `README.md` says what it does for users. T
   the audio system can take longer than the time between two finger reports, so never make one on the main thread. If something falls
   behind, it skips to the latest state and never works through a queue of old ones.
 - What changes with every finger movement goes in its own small `Live` object or directly into a layer, not in a `@Published` property of
-  `TrackpadModel`: that redraws the whole scene.
+  `TrackpadModel`: that redraws the whole scene. While an item on the trackpad is dragged, only its `look` changes. `resting`, which the full screen
+  shows, follows when it is let go.
 - `build.sh` calls the compiler directly, because `swift build` processes Apple's frameworks again for every new folder. The first build on a
   Mac still has to, later ones take seconds. The updater reads what `build.sh` prints, also the updater of older versions, so keep those texts.
 - Animations: `Stage` draws each part once and hands the movement to Core Animation. Never lay out or redraw per
@@ -85,7 +87,7 @@ Good to know:
 | Command | Films |
 |---|---|
 | `python film.py glass dark "Big Sur.madesktop"` | The window, Practice and a slide (about 20 seconds) |
-| `python filmarea.py dark` (or `light`) | Resizing the volume area, Practice, a slide and Reset Area (about 20 seconds) |
+| `python filmarea.py dark` (or `light`) | Moving and resizing the volume area, Practice, a slide and Reset Area (about 20 seconds) |
 | `bash failpack.sh <project folder>`, then `python failtest.py film 1654,227` | An update that fails, and Copy for Agent. What it copied is in `p/prompt.txt`. |
 | `python filmupd.py` | A complete update from GitHub, uncut (about 30 seconds). Needs an older release built in `~/v020` on the Mac. |
 | `bash updpack.sh X.Y.Z name`, then `python filmupd.py local name` | The same for a version that isn't released yet, from local files. With a new name, macOS asks to allow notifications, like on a new Mac. |
@@ -93,7 +95,8 @@ Good to know:
 - Films and stills land in `build/livetest/p`. Copy the good ones to `build/proof/<feature>`.
 - For something new, write a script like `filmupd.py`: `vnc.py` has `record`, `stop`, `glide`, `click`, `key` and `still`.
   The pointer isn't part of the picture, so draw it in as those scripts do.
-- The recorder gets about 12 pictures a second. Don't judge smoothness by a film: measure it with `mkperf.sh` and `perf.sh`.
+- The recorder gets about 12 pictures a second. Don't judge smoothness by a film: measure it with `mkperf.sh` and `perf.sh`,
+  and dragging in the window with `dragperf.sh <project folder>`.
 - Show the film in the reply, with its full path, so that it can be played there.
 
 ## Release

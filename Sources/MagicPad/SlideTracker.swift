@@ -64,7 +64,7 @@ final class SlideTracker: @unchecked Sendable {
 
     // MARK: Settings
 
-    var area: VolumeArea {
+    var area: PadArea {
         get { lock.withLock { strip.area } }
         set { lock.withLock { strip.area = newValue } }
     }
