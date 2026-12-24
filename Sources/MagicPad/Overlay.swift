@@ -221,9 +221,7 @@ private struct OverlayView: View {
                 contents(isFolded: isFolded)
                     .mask(alignment: .trailing) { Capsule().frame(width: width) }
             }
-            .animation(
-                model.isAnimated ? .spring(response: isFolded ? 0.42 : 0.3, dampingFraction: isFolded ? 0.78 : 1) : nil,
-                value: isFolded)
+            .animation(model.isAnimated ? Spring.to(isFolded: isFolded).animation : nil, value: isFolded)
     }
 
     private func contents(isFolded: Bool) -> some View {
@@ -236,8 +234,12 @@ private struct OverlayView: View {
                     .font(.system(size: 16, weight: .medium))
                     .frame(width: 26)
                     .padding(.leading, 17)
+                    // Changes with the level at once, only its appearing takes time.
+                    .transaction { $0.animation = nil }
                     .opacity(isFolded ? 0 : 1)
-                    .animation(model.isAnimated ? .easeOut(duration: 0.12) : nil, value: isFolded)
+                    // Comes back once the glass has opened that far.
+                    .animation(
+                        model.isAnimated ? .easeOut(duration: 0.12).delay(isFolded ? 0 : 0.12) : nil, value: isFolded)
             }
             // Appearing is an animation too, but only of the popup as a whole.
             .transaction { if !model.isAnimated { $0.animation = nil } }
@@ -262,33 +264,92 @@ private struct VolumeBarView: NSViewRepresentable {
     func updateNSView(_ view: VolumeBar, context: Context) {}
 }
 
+/// How the popup folds and unfolds. The glass is moved by SwiftUI and the bar by Core Animation. With
+/// the same speed they stay together.
+private struct Spring {
+    var response: Double
+    var damping: Double
+
+    static func to(isFolded: Bool) -> Spring {
+        isFolded ? Spring(response: 0.42, damping: 0.78) : Spring(response: 0.3, damping: 1)
+    }
+
+    var animation: Animation { .spring(response: response, dampingFraction: damping) }
+
+    /// How far a spring without bounce has come, from 0 to 1. The thin bars of the pause symbol would
+    /// disappear in a bounce.
+    func progress(at time: Double) -> Double {
+        let turns = max(0, time) * 2 * .pi / response
+        return 1 - (1 + turns) * exp(-turns)
+    }
+
+    /// When it is as good as there.
+    var duration: Double { response * 1.5 }
+}
+
+/// Three pieces with four corners, and a line around them that makes the corners round. Any of these
+/// can turn into any other.
+private struct Outline {
+    var corners: [CGPoint]
+    var line: Double
+
+    func mixed(with other: Outline, _ share: Double) -> Outline {
+        Outline(
+            corners: zip(corners, other.corners).map { a, b in
+                CGPoint(x: a.x + (b.x - a.x) * share, y: a.y + (b.y - a.y) * share)
+            },
+            line: line + (other.line - line) * share)
+    }
+
+    var path: CGPath {
+        let path = CGMutablePath()
+        for start in stride(from: 0, to: corners.count, by: 4) {
+            path.addLines(between: Array(corners[start..<start + 4]))
+            path.closeSubpath()
+        }
+        return path
+    }
+}
+
 /// The bar that shows the level, and folds up into a play or pause symbol. It is as large as the whole
-/// popup, and only changes the shape of a layer. Core Animation does the movement.
+/// popup, and only changes layers. Core Animation does the movement.
+///
+/// What folds up is the whole length of the bar, not the part that is filled. That is always as long
+/// and ends where the symbol is, so it looks the same at every volume, and the level can follow
+/// the finger from the start.
 private final class VolumeBar: NSView {
     static let popupSize = CGSize(width: 280, height: 48)
     private static let place = CGRect(x: 55, y: 21, width: 208, height: 6)
     private static let symbolCenter = CGPoint(x: 242, y: 24)
-    private static let foldTime = 0.38
+    /// The symbol is only bright while it is small, so that it never looks like a full bar.
+    private static let foldFade = 0.3
+    private static let unfoldFade = 0.12
+    /// Gives the glass a head start, so that it never cuts off the bar.
+    private static let unfoldDelay = 0.035
+    /// The level waits until the bar has reached it.
+    private static let fillDelay = 0.19
 
     var level = 0.0 {
-        didSet { if level != oldValue, symbol == nil { follow() } }
+        didSet { if level != oldValue { moveFill() } }
     }
 
     private var symbol: PlaybackSymbol?
-    private let track = CALayer()
+    /// The latest movement, or nil after a change without one.
+    private var movement: (from: Outline, start: Double)?
+    /// The whole length of the bar, or the symbol.
     private let shape = CAShapeLayer()
-    /// When the current movement is over.
-    private var movesUntil = 0.0
+    private let fill = CALayer()
 
     init() {
         super.init(frame: .zero)
         wantsLayer = true
-        track.frame = Self.place
-        track.cornerRadius = Self.place.height / 2
         shape.lineJoin = .round
-        layer?.addSublayer(track)
+        fill.anchorPoint = .zero
+        fill.position = Self.place.origin
         layer?.addSublayer(shape)
-        draw()
+        layer?.addSublayer(fill)
+        moveFill()
+        show(nil, animated: false, force: true)
     }
 
     required init?(coder: NSCoder) { nil }
@@ -311,100 +372,107 @@ private final class VolumeBar: NSView {
     private func updateColors() {
         // Glass washes out the standard label color, which makes the level hard to see.
         let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        let color = isDark ? NSColor.white : .black
+        let color = isDark ? NSColor.white.cgColor : NSColor.black.cgColor
         withoutAnimation {
             // Otherwise the symbol is blurry on Retina screens.
             shape.contentsScale = window?.backingScaleFactor ?? 2
-            track.backgroundColor = color.withAlphaComponent(0.2).cgColor
-            // The line lies half on top of the pieces, so only the whole can be see-through.
-            shape.opacity = 0.95
-            shape.fillColor = color.cgColor
-            shape.strokeColor = color.cgColor
+            shape.fillColor = color
+            shape.strokeColor = color
+            fill.backgroundColor = color
+        }
+    }
+
+    private func moveFill() {
+        withoutAnimation {
+            fill.bounds.size = CGSize(width: Self.place.width * level, height: Self.place.height)
+            fill.cornerRadius = min(fill.bounds.width, fill.bounds.height) / 2
         }
     }
 
     /// Turns into the symbol, or back into the bar if it is nil.
-    func show(_ symbol: PlaybackSymbol?, animated: Bool) {
-        guard symbol != self.symbol else { return }
+    func show(_ symbol: PlaybackSymbol?, animated: Bool, force: Bool = false) {
+        guard symbol != self.symbol || force else { return }
+        let old = animated ? outline(at: CACurrentMediaTime()) : nil
         self.symbol = symbol
-        if animated {
-            // Folding goes a little too far and back, like a spring. Unfolding starts gently, so that
-            // the glass is always ahead of the bar.
-            move(for: Self.foldTime, symbol == nil
-                ? CAMediaTimingFunction(name: .easeInEaseOut)
-                : CAMediaTimingFunction(controlPoints: 0.3, 1.15, 0.5, 1))
-            movesUntil = CACurrentMediaTime() + Self.foldTime
+        movement = old.map { ($0, CACurrentMediaTime()) }
+        if let old {
+            move(from: old)
         } else {
             shape.removeAllAnimations()
-            movesUntil = 0
+            fill.removeAllAnimations()
         }
-        draw()
-        CATransaction.begin()
-        CATransaction.setDisableActions(!animated)
-        CATransaction.setAnimationDuration(symbol == nil ? Self.foldTime : 0.12)
-        track.opacity = symbol == nil ? 1 : 0
-        CATransaction.commit()
+        withoutAnimation {
+            shape.path = target.path
+            shape.lineWidth = target.line
+        }
+        let isBar = symbol == nil
+        fade(shape, to: isBar ? 0.2 : 0.95, for: isBar ? Self.unfoldFade : Self.foldFade, animated: animated)
+        fade(fill, to: isBar ? 0.95 : 0, for: Self.unfoldFade, after: isBar ? Self.fillDelay : 0, animated: animated)
     }
 
-    /// Goes to the new level, also while the bar is still unfolding.
-    private func follow() {
-        let left = movesUntil - CACurrentMediaTime()
-        if left > 0 { move(for: left, CAMediaTimingFunction(name: .linear)) }
-        draw()
-    }
-
-    /// Moves from what is on the screen now to what is drawn next.
-    private func move(for duration: Double, _ timing: CAMediaTimingFunction) {
-        let now = shape.presentation() ?? shape
-        for (key, value) in [("path", now.path as Any), ("lineWidth", now.lineWidth as Any)] {
-            let change = CABasicAnimation(keyPath: key)
-            change.fromValue = value
+    /// Hands over all steps at once. Core Animation can't work them out by itself: it would turn
+    /// slanted edges like those of the play symbol into curves.
+    private func move(from old: Outline) {
+        let duration = Spring.to(isFolded: symbol != nil).duration + delay
+        let count = Int((duration * 60).rounded(.up))
+        let steps = (0...count).map { outline(from: old, after: duration * Double($0) / Double(count)) }
+        for (key, values) in [("path", steps.map(\.path) as [Any]), ("lineWidth", steps.map(\.line))] {
+            let change = CAKeyframeAnimation(keyPath: key)
+            change.values = values
             change.duration = duration
-            change.timingFunction = timing
             shape.add(change, forKey: key)
         }
     }
 
-    private func draw() {
-        let (pieces, line) = outline
-        let path = CGMutablePath()
-        for piece in pieces {
-            path.addLines(between: piece)
-            path.closeSubpath()
-        }
-        withoutAnimation {
-            shape.path = path
-            shape.lineWidth = line
-        }
+    private var delay: Double { symbol == nil ? Self.unfoldDelay : 0 }
+
+    private func outline(from old: Outline, after time: Double) -> Outline {
+        old.mixed(with: target, Spring.to(isFolded: symbol != nil).progress(at: time - delay))
     }
 
-    /// Always three pieces with four corners, because only shapes with the same number of points can
-    /// turn into each other. Points in the same place would count as one, so they always keep a little
-    /// distance. The line around the pieces makes the corners round.
-    private var outline: (pieces: [[CGPoint]], line: Double) {
+    /// What is on the screen, also in the middle of a movement.
+    private func outline(at time: Double) -> Outline {
+        movement.map { outline(from: $0.from, after: time - $0.start) } ?? target
+    }
+
+    private func fade(
+        _ layer: CALayer, to opacity: Float, for duration: Double, after delay: Double = 0, animated: Bool
+    ) {
+        if animated {
+            let change = CABasicAnimation(keyPath: "opacity")
+            change.fromValue = (layer.presentation() ?? layer).opacity
+            change.duration = duration
+            if delay > 0 {
+                change.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) + delay
+                change.fillMode = .backwards
+            }
+            change.timingFunction = CAMediaTimingFunction(name: opacity > 0.9 ? .easeIn : .easeOut)
+            layer.add(change, forKey: "opacity")
+        }
+        withoutAnimation { layer.opacity = opacity }
+    }
+
+    private var target: Outline {
         let center = Self.symbolCenter
         /// Straight up and down on both sides, measured from the middle of the symbol.
         func piece(_ left: Double, _ leftHeight: Double, _ right: Double, _ rightHeight: Double) -> [CGPoint] {
-            let right = max(right, left + 0.1), leftHeight = max(leftHeight, 0.05)
-            let rightHeight = max(rightHeight, 0.05)
-            return [(left, -leftHeight), (right, -rightHeight), (right, rightHeight), (left, leftHeight)]
+            [(left, -leftHeight), (right, -rightHeight), (right, rightHeight), (left, leftHeight)]
                 .map { CGPoint(x: center.x + $0.0, y: center.y + $0.1) }
         }
         switch symbol {
         case nil:
             // Only a line, half of it in each piece.
-            let width = Self.place.width * level
-            let line = min(Self.place.height, width)
-            let left = Self.place.minX + line / 2 - center.x
-            let right = left + width - line
+            let line = Self.place.height
+            let left = Self.place.minX + line / 2 - center.x, right = Self.place.maxX - line / 2 - center.x
             let middle = (left + right) / 2
-            return ([piece(left, 0, middle, 0), piece(middle, 0, right, 0), piece(middle, 0, middle, 0)], line)
+            return Outline(
+                corners: piece(left, 0, middle, 0) + piece(middle, 0, right, 0) + piece(middle, 0, middle, 0), line: line)
         case .pause:
-            return ([piece(-6.2, 7, -2.9, 7), piece(2.9, 7, 6.2, 7), piece(4, 0, 4, 0)], 2)
+            return Outline(corners: piece(-6.2, 7, -2.9, 7) + piece(2.9, 7, 6.2, 7) + piece(4, 0, 4, 0), line: 2)
         case .play:
-            return ([piece(-5, 7, 1, 3.5), piece(1, 3.5, 7, 0), piece(1, 0, 1, 0)], 2.5)
+            return Outline(corners: piece(-5, 7, 1, 3.5) + piece(1, 3.5, 7, 0) + piece(1, 0, 1, 0), line: 2.5)
         case .either:
-            return ([piece(-13, 7, -1, 0), piece(4, 7, 6, 7), piece(11, 7, 13, 7)], 2)
+            return Outline(corners: piece(-13, 7, -1, 0) + piece(4, 7, 6, 7) + piece(11, 7, 13, 7), line: 2)
         }
     }
 
