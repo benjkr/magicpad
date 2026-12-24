@@ -1,13 +1,12 @@
 import Foundation
 
-/// What a coding agent needs to find out why an update failed on somebody's Mac, as one text to
-/// paste.
+/// What a coding agent needs to find out why an update failed on a user's Mac, as one text to paste.
+/// The agent already has this repo, so it only says what can't be found there.
 public struct FailureReport: Sendable {
     /// A log this long is still easy to paste. Of a longer one the middle is left out: the first
     /// error is near the start, and the reason it stopped is at the end.
     static let longestLog = 100_000
 
-    public var repository: String
     public var installed: String?
     /// Nil if it failed before a newer version was found.
     public var new: String?
@@ -21,10 +20,9 @@ public struct FailureReport: Sendable {
     public var home: String
 
     public init(
-        repository: String, installed: String?, new: String?, step: String, error: String, date: Date,
+        installed: String?, new: String?, step: String, error: String, date: Date,
         system: [(name: String, value: String)], log: String?, home: String
     ) {
-        self.repository = repository
         self.installed = installed
         self.new = new
         self.step = step
@@ -40,23 +38,17 @@ public struct FailureReport: Sendable {
             let lines = fact.value.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
             return "- \(fact.name): \(lines.isEmpty ? "unknown" : lines.joined(separator: "; "))"
         }
-        let source = new.map { "\n- Source of the new version: https://github.com/\(repository)/tree/v\($0)" } ?? ""
+        let paths = new.map { " Paths under `MagicPad-update/` in the log are this repo at tag `v\($0)`." } ?? ""
         let text = """
-            MagicPad couldn't update itself on my Mac. Find out why, and fix it.
+            Updating MagicPad failed on a user's Mac. Find the cause and fix it in this repo.
 
-            MagicPad is a Mac menu bar app. To update, it downloads the source of the newest release from GitHub and \
-            builds it on the user's own Mac with `build-run.sh --install`, using Apple's command line tools. \
-            That failed here. Everything below comes from the Mac where it happened.
-
-            - Work in the repository https://github.com/\(repository) and read its AGENTS.md first.
-            - Compare this Mac with the one the release was tested on, above all the versions of macOS, Swift and the SDK.
-            - Reproduce the error before you fix it, and check that the fix solves it.
-            - Say what you could not test on a Mac like this one.
+            Copy for Agent collected everything below on that Mac. Its macOS, Swift and SDK may be newer or older \
+            than the ones the release was tested with, so reproduce the error before you fix it.\(paths)
 
             ## The update
 
             - Installed version: \(installed ?? "unknown")
-            - Version it tried to install: \(new ?? "none found yet")\(source)
+            - Version it tried to install: \(new ?? "none found yet")
             - Failed during: \(step)
             - Message shown: \(error)
             - Time: \(ISO8601DateFormatter().string(from: date))

@@ -4,7 +4,7 @@ import XCTest
 final class FailureReportTests: XCTestCase {
     private func report(new: String? = "0.2.5", log: String? = nil) -> String {
         FailureReport(
-            repository: "benjkr/magicpad", installed: "0.2.4", new: new, step: "Building", error: "It doesn't build.",
+            installed: "0.2.4", new: new, step: "Building", error: "It doesn't build.",
             date: Date(timeIntervalSince1970: 0),
             system: [("macOS", "27.0"), ("Swift", "Swift 6.4\nTarget: arm64\n"), ("SDK", "")],
             log: log, home: "/Users/someone"
@@ -14,7 +14,7 @@ final class FailureReportTests: XCTestCase {
     func testSaysWhatWasInstalledWhereAndWhy() {
         let text = report(log: "error: oops")
         for part in [
-            "Installed version: 0.2.4\n", "Version it tried to install: 0.2.5\n", "/tree/v0.2.5\n", "during: Building\n",
+            "Installed version: 0.2.4\n", "Version it tried to install: 0.2.5\n", "this repo at tag `v0.2.5`.", "during: Building\n",
             "shown: It doesn't build.\n", "1970-01-01T00:00:00Z", "- macOS: 27.0\n", "- Swift: Swift 6.4; Target: arm64\n",
             "- SDK: unknown\n", "~~~~\nerror: oops\n~~~~",
         ] {
@@ -31,6 +31,7 @@ final class FailureReportTests: XCTestCase {
     func testWorksWithoutANewVersionOrLog() {
         let text = report(new: nil, log: "\n")
         XCTAssertTrue(text.contains("tried to install: none found yet\n- Failed"))
+        XCTAssertFalse(text.contains("at tag"))
         XCTAssertTrue(text.contains("it failed before anything was built"))
     }
 
