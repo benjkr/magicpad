@@ -37,7 +37,10 @@ System Settings > General > Login Items.
 
 Choose **Check for Updates…** in the menu. If there is a newer [release](https://github.com/benjkr/magicpad/releases),
 MagicPad downloads its source, builds it on your Mac, replaces itself and restarts. A notification tells you when
-it is done. If the build fails, the version you have stays as it is. MagicPad only goes online when you choose this.
+it is done. MagicPad only goes online when you choose this.
+
+If the update fails, the version you have stays as it is. **Copy for Agent** then copies a prompt for a coding agent,
+with the versions, the log and details about your Mac and its developer tools. Your user name is left out.
 
 ## If something doesn't work
 

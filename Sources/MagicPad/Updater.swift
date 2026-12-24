@@ -25,6 +25,8 @@ final class Updater {
 
     private let bubble: UpdateBubble
     private let notification = UpdateNotification()
+    /// The newer version that was found, for the report if installing it fails.
+    private var found: Version?
     private var current: Version? {
         (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String).flatMap(Version.init)
     }
@@ -64,19 +66,35 @@ final class Updater {
             } catch {
                 UserDefaults.standard.removeObject(forKey: Self.pendingKey)
                 let hasLog = FileManager.default.fileExists(atPath: Self.log.path)
-                bubble.show(.failed(error.localizedDescription, log: hasLog ? Self.log : nil))
+                let report = report(on: error)
+                bubble.show(.failed(error.localizedDescription, log: hasLog ? Self.log : nil, report: report))
             }
+        }
+    }
+
+    /// Everything an agent needs to find the cause. Starts right away, so that it is ready by the
+    /// time the button is clicked, and still about this update if another one is started.
+    private func report(on error: Error) -> Task<String, Never> {
+        var report = FailureReport(
+            repository: Self.repository, installed: current?.description, new: found?.description,
+            step: bubble.step, error: error.localizedDescription, date: Date(), system: [],
+            log: try? String(contentsOf: Self.log, encoding: .utf8), home: NSHomeDirectory())
+        return Task {
+            report.system = await SystemInfo.collect()
+            return report.text
         }
     }
 
     private func findUpdate() async throws {
         try? FileManager.default.removeItem(at: Self.folder)
+        found = nil
         bubble.show(.checking)
         guard let current else { throw Failure("This copy has no version number.") }
         guard let release = try await latestRelease(), let latest = Version(release.tag_name), latest > current else {
             bubble.show(.upToDate(current))
             return
         }
+        found = latest
         bubble.show(.available(latest, current: current, notes: release.html_url) { [weak self] in
             guard let self else { return }
             attempt { try await self.install(release.tag_name, latest) }

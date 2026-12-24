@@ -237,6 +237,9 @@ final class TrackpadModel: ObservableObject {
     @Published var area: VolumeArea {
         didSet { if area != oldValue { onAreaChange(area) } }
     }
+    /// How far from an edge it was grabbed, so that the edge doesn't jump to the pointer. Not
+    /// `@State` in the view, because the command line tools for macOS 27 can't build that.
+    var grabbedAt: CGFloat?
     var onPractice: (() -> Void)?
     private let onAreaChange: (VolumeArea) -> Void
 

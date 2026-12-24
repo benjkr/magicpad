@@ -267,9 +267,6 @@ private struct Handles: View {
     @ObservedObject var model: TrackpadModel
     let size: CGSize
 
-    /// How far from the edge it was grabbed, so that the edge doesn't jump to the pointer.
-    @State private var grabbedAt: CGFloat?
-
     private static let space = "trackpad"
 
     var body: some View {
@@ -300,12 +297,12 @@ private struct Handles: View {
                         let area = model.area.rect(in: size)
                         let current = isBottom ? area.maxY : edge == .left ? area.minX : area.maxX
                         let pointer = isBottom ? drag.location.y : drag.location.x
-                        let grabbedAt = grabbedAt ?? pointer - current
-                        self.grabbedAt = grabbedAt
+                        let grabbedAt = model.grabbedAt ?? pointer - current
+                        model.grabbedAt = grabbedAt
                         let position = (pointer - grabbedAt) / (isBottom ? size.height : size.width)
                         model.area.move(edge, to: Double(isBottom ? 1 - position : position))
                     }
-                    .onEnded { _ in grabbedAt = nil }
+                    .onEnded { _ in model.grabbedAt = nil }
             )
             .position(point)
     }
