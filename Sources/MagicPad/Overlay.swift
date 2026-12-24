@@ -13,9 +13,12 @@ final class Overlay: NSObject {
 
     private let panel: NSPanel
     private let model = OverlayModel()
+    /// Moved directly, because having SwiftUI go over the whole popup for every movement of the finger
+    /// takes much longer.
+    private let bar = VolumeBar()
 
     override init() {
-        let content = NSHostingView(rootView: OverlayView(model: model))
+        let content = NSHostingView(rootView: OverlayView(model: model, bar: bar))
         panel = GlassPanel(
             contentRect: NSRect(origin: .zero, size: content.fittingSize),
             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
@@ -30,9 +33,30 @@ final class Overlay: NSObject {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
     }
 
+    /// Draws the popup once without showing it, because the first time takes longest.
+    func warmUp() {
+        prepare()
+        perform(#selector(close), with: nil, afterDelay: 0.5)
+    }
+
+    /// Gets the popup ready, still invisible, so that it can appear at once. `hide()` puts it away again.
+    func prepare() {
+        guard !panel.isVisible else { return }
+        moveToCorner()
+        panel.orderFrontRegardless()
+    }
+
     func show(_ content: Content) {
         NSObject.cancelPreviousPerformRequests(withTarget: self)
-        model.content = content
+        let kind: OverlayModel.Content
+        switch content {
+        case .volume(let level):
+            bar.level = level
+            kind = .volume(waves: Int((level * 3).rounded(.up)))
+        case .noVolumeControl: kind = .noVolumeControl
+        case .playPause: kind = .playPause
+        }
+        if model.content != kind { model.content = kind }
         if !panel.isVisible {
             moveToCorner()
             panel.orderFrontRegardless()
@@ -69,7 +93,14 @@ final class Overlay: NSObject {
 
 @MainActor
 private final class OverlayModel: ObservableObject {
-    @Published var content = Overlay.Content.volume(0)
+    enum Content: Equatable {
+        /// How many of the speaker's three waves are lit.
+        case volume(waves: Int)
+        case noVolumeControl
+        case playPause
+    }
+
+    @Published var content = Content.volume(waves: 0)
     @Published var isShown = false
 }
 
@@ -79,6 +110,7 @@ private struct OverlayView: View {
     private static let barWidth: CGFloat = 208
 
     @ObservedObject var model: OverlayModel
+    let bar: VolumeBar
 
     var body: some View {
         content
@@ -87,7 +119,8 @@ private struct OverlayView: View {
             .overlay(GlassRim(shape: Capsule()))
             .opacity(model.isShown ? 1 : 0)
             .scaleEffect(model.isShown ? 1 : 0.94, anchor: .topTrailing)
-            .animation(.easeOut(duration: 0.25), value: model.isShown)
+            // Quick to appear, so that it feels connected to the finger.
+            .animation(.easeOut(duration: model.isShown ? 0.1 : 0.25), value: model.isShown)
             // A fixed size, so the panel never has to resize.
             .frame(width: 280, height: 48, alignment: .trailing)
             .padding(Self.margin)
@@ -96,14 +129,14 @@ private struct OverlayView: View {
     @ViewBuilder
     private var content: some View {
         switch model.content {
-        case .volume(let level):
+        case .volume(let waves):
             HStack(spacing: 12) {
                 Image(
-                    systemName: level == 0 ? "speaker.slash.fill" : "speaker.wave.3.fill",
-                    variableValue: level)
+                    systemName: waves == 0 ? "speaker.slash.fill" : "speaker.wave.3.fill",
+                    variableValue: Double(waves) / 3)
                     .font(.system(size: 16, weight: .medium))
                     .frame(width: 26)
-                VolumeBar(level: level)
+                VolumeBarView(bar: bar)
                     .frame(width: Self.barWidth, height: 6)
             }
             .frame(width: 280)
@@ -118,16 +151,73 @@ private struct OverlayView: View {
     }
 }
 
-private struct VolumeBar: View {
-    let level: Double
-    @Environment(\.colorScheme) private var colorScheme
+private struct VolumeBarView: NSViewRepresentable {
+    let bar: VolumeBar
 
-    var body: some View {
-        // Glass washes out `Color.primary` in shapes, which makes the level hard to see.
-        let color = colorScheme == .dark ? Color.white : Color.black
-        GeometryReader { bar in
-            Capsule().fill(color.opacity(0.2))
-            Capsule().fill(color.opacity(0.95)).frame(width: bar.size.width * level)
+    func makeNSView(context: Context) -> VolumeBar { bar }
+    func updateNSView(_ view: VolumeBar, context: Context) {}
+}
+
+/// Shows the level by only changing the width of a layer.
+private final class VolumeBar: NSView {
+    var level = 0.0 {
+        didSet { if level != oldValue { moveFill() } }
+    }
+
+    private let track = CALayer()
+    private let fill = CALayer()
+
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        for part in [track, fill] {
+            part.anchorPoint = .zero
+            part.position = .zero
+            layer?.addSublayer(part)
         }
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func layout() {
+        super.layout()
+        moveFill()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateColors()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        updateColors()
+    }
+
+    private func updateColors() {
+        // Glass washes out the standard label color, which makes the level hard to see.
+        let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let color = isDark ? NSColor.white : .black
+        withoutAnimation {
+            track.backgroundColor = color.withAlphaComponent(0.2).cgColor
+            fill.backgroundColor = color.withAlphaComponent(0.95).cgColor
+        }
+    }
+
+    private func moveFill() {
+        withoutAnimation {
+            track.bounds.size = bounds.size
+            fill.bounds.size = CGSize(width: bounds.width * level, height: bounds.height)
+            for part in [track, fill] {
+                part.cornerRadius = min(part.bounds.width, part.bounds.height) / 2
+            }
+        }
+    }
+
+    private func withoutAnimation(_ change: () -> Void) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        change()
+        CATransaction.commit()
     }
 }

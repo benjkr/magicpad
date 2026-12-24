@@ -21,7 +21,9 @@ volume, press there to play or pause. `README.md` says what it does for users. T
 | Where | What |
 |---|---|
 | `Sources/MagicPadCore` | Logic without Apple frameworks: slides, area, versions, build progress. Has unit tests. |
-| `Sources/MagicPad/AppDelegate.swift` | Starts everything, the menu, handles touches |
+| `Sources/MagicPad/SlideTracker.swift` | Turns fingers into volume on the trackpad's thread, and reports to the main thread what to show |
+| `Sources/MagicPad/SystemVolume.swift` | The volume, changed in the background |
+| `Sources/MagicPad/AppDelegate.swift` | Starts everything, the menu, shows what `SlideTracker` reports |
 | `Sources/MagicPad/Trackpads.swift` | Fingers, from the private MultitouchSupport framework |
 | `Sources/MagicPad/TrackpadAreaWindow.swift`, `TrackpadScene.swift`, `Stage.swift` | The Trackpad Area window and Practice |
 | `Sources/MagicPad/Glass.swift`, `LiveBlur.swift` | Glass and blur |
@@ -29,6 +31,13 @@ volume, press there to play or pause. `README.md` says what it does for users. T
 
 - It has to build with Apple's command line tools alone, without Xcode, and run on macOS 13 or later. Put newer
   features behind `#if compiler(>=6.2)` and `#available(macOS 26.0, *)`.
+- Responsiveness is the point of this app. The path from finger to volume never waits for the main thread. A call to
+  the audio system can take longer than the time between two finger reports, so never make one on the main thread. If something falls
+  behind, it skips to the latest state and never works through a queue of old ones.
+- What changes with every finger movement goes in its own small `Live` object or directly into a layer, not in a `@Published` property of
+  `TrackpadModel`: that redraws the whole scene.
+- `build.sh` calls the compiler directly, because `swift build` processes Apple's frameworks again for every new folder. The first build on a
+  Mac still has to, later ones take seconds. The updater reads what `build.sh` prints, also the updater of older versions, so keep those texts.
 - Animations: `Stage` draws each part once and hands the movement to Core Animation. Never lay out or redraw per
   frame. That is what made Practice stutter before.
 - Things only tests need (`--window`, `--update`, `UPDATE_FROM`) go inside `#if DEV_BUILD`. `DEV_BUILD=1 bash build.sh`
@@ -50,12 +59,12 @@ ignores, so they exist only on that PC. Run them from that folder in Git Bash. T
 
 1. **Is the Mac on?** `./m.sh uptime` runs a command on it. If there is no answer, start `F:\WSM\bin\wsmd.exe` hidden and
    wait for the Mac to start. After a restart of the Mac, run `bash helpers.sh` once: its `/tmp` is empty then.
-2. **Build** (about 1 minute): `./pushbuild.sh` copies the project over and builds it twice: `~/t/app` is the normal app, `~/t/live`
+2. **Build** (about 10 seconds): `./pushbuild.sh` copies the project over and builds it twice: `~/t/app` is the normal app, `~/t/live`
    is a dev build whose fingers come from a script instead of a trackpad.
 3. **Test** (about 20 seconds): `python fast.py` runs the live checks and the unit tests. All must pass. After changing
    `MagicPadCore` or its tests, first run `python mkunit.py && bash helpers.sh`, and correct the number of tests in `fast.py`.
 4. **Test updating**, if that changed: `bash updpack.sh`, then `python upd.py same`, `bad` and `good`. This uses local files. `good` takes
-   about 2 minutes. Run `updpack.sh` again after `good`, because that replaces the test copy.
+   about 10 seconds. Run `updpack.sh` again after `good`, because that replaces the test copy.
 
 5. **Test the "Updated" notification**, if that changed: `python notif.py allow` and `deny`.
 
@@ -64,14 +73,14 @@ Good to know:
 - The Mac sometimes clicks a Finder window by itself, which ends Practice. That is not a bug in MagicPad. Close Finder's windows first.
 - Don't control other apps with `osascript`: it opens a permission question and waits forever. Click through `vnc.py` instead.
 - Quitting an app while macOS asks to allow its notifications counts as "no". The bubble then shows the message instead.
-- An update build takes 80 to 120 seconds there. Run it in the background, and don't stop it halfway.
+- An update build takes about 10 seconds there, and over a minute when the compiler's cache is empty. Don't stop it halfway.
 
 ## Film
 
 | Command | Films |
 |---|---|
 | `python film.py glass dark "Big Sur.madesktop"` | The window, Practice and a slide (about 20 seconds) |
-| `python filmupd.py` | A complete update from GitHub, uncut (about 2.5 minutes). Needs an older release built in `~/v020` on the Mac. |
+| `python filmupd.py` | A complete update from GitHub, uncut (about 30 seconds). Needs an older release built in `~/v020` on the Mac. |
 | `bash updpack.sh X.Y.Z name`, then `python filmupd.py local name` | The same for a version that isn't released yet, from local files. With a new name, macOS asks to allow notifications, like on a new Mac. |
 
 - Films and stills land in `build/livetest/p`. Copy the good ones to `build/proof/<feature>`.

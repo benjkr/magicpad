@@ -28,6 +28,7 @@ cd magicpad
 bash build-run.sh --install
 ```
 
+The first time takes a minute or two, because Apple's compiler has to get ready. After that, building takes seconds.
 The script offers to install Apple's command line tools if they are missing. Without `--install`, it only
 builds and starts `build/MagicPad.app`. To start MagicPad with your Mac, add it in
 System Settings > General > Login Items.

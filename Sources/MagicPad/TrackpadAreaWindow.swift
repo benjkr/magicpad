@@ -7,12 +7,6 @@ import SwiftUI
 /// pointer, until Esc is pressed.
 @MainActor
 final class TrackpadAreaWindow {
-    /// What a slide in progress is doing. `level` is nil when the output has no volume control.
-    struct Slide: Equatable {
-        var touchID: Int32
-        var level: Double?
-    }
-
     /// Called with true when practicing starts and false when it stops.
     var onPractice: ((Bool) -> Void)?
 
@@ -82,6 +76,8 @@ final class TrackpadAreaWindow {
         window.isReleasedWhenClosed = false
         window.animationBehavior = .none
     }
+
+    var isVisible: Bool { window.isVisible }
 
     func show() {
         clear()
@@ -168,7 +164,7 @@ final class TrackpadAreaWindow {
 
     // MARK: Fingers
 
-    func update(device: UInt, touches: [Touch], slide: Slide?) {
+    func update(device: UInt, touches: [Touch], slide: SlideTracker.Slide?) {
         guard window.isVisible else { return }
         // With two trackpads, show the one that is being touched.
         if touches.isEmpty && device != shownDevice { return }
@@ -177,13 +173,13 @@ final class TrackpadAreaWindow {
             if let size = Trackpads.sizes[device] { model.trackpadSize = size }
         }
         if model.isPracticing { model.setTouches(touches) }
-        if model.slide != slide { model.slide = slide }
+        model.setSlide(slide)
     }
 
     /// Forgets the fingers, for when the trackpad restarts and won't report them lifting.
     func clear() {
         model.setTouches([])
-        model.slide = nil
+        model.setSlide(nil)
         model.hasTrackpad = Trackpads.count > 0
         // Until a trackpad is touched, draw the shape of one that is connected.
         if shownDevice == nil, let size = Trackpads.sizes.values.first { model.trackpadSize = size }
@@ -200,20 +196,37 @@ private final class FullScreenWindow: GlassWindow {
     override var canBecomeKey: Bool { true }
 }
 
-/// Changes with every report from the trackpad, so only the fingers themselves follow it.
+/// A value that changes while a finger moves. Each has its own object, so that only the views that
+/// show it are updated, and not the whole scene.
 @MainActor
-final class TouchFeed: ObservableObject {
-    @Published var touches: [Touch] = []
+final class Live<Value: Equatable>: ObservableObject {
+    @Published private(set) var value: Value
+
+    init(_ value: Value) { self.value = value }
+
+    func set(_ new: Value) {
+        if value != new { value = new }
+    }
 }
 
 @MainActor
 final class TrackpadModel: ObservableObject {
     /// Only the proportions matter.
     @Published var trackpadSize = CGSize(width: 16, height: 10)
-    let feed = TouchFeed()
-    /// How many fingers are on the volume area, or nil when none are on the trackpad.
-    @Published private var fingersInside: Int?
-    @Published var slide: TrackpadAreaWindow.Slide?
+    let touches = Live<[Touch]>([])
+    let slidingFinger = Live<Int32?>(nil)
+    /// How far a slide has turned the volume, or nil without one.
+    let level = Live<Double?>(nil)
+    let activity = Live(Activity.fingers(inside: nil))
+
+    /// What the text is about.
+    enum Activity: Equatable {
+        /// How many fingers are on the volume area, or nil when none are on the trackpad.
+        case fingers(inside: Int?)
+        /// The volume in percent, or nil when the output has no volume control.
+        case sliding(percent: Int?)
+    }
+
     @Published var hasTrackpad = true
     @Published var isPracticing = false
     /// Whether the scene fills the screen, or is on its way there.
@@ -233,9 +246,23 @@ final class TrackpadModel: ObservableObject {
     }
 
     func setTouches(_ touches: [Touch]) {
-        feed.touches = touches
-        let inside = touches.isEmpty ? nil : touches.filter(area.contains).count
-        if fingersInside != inside { fingersInside = inside }
+        self.touches.set(touches)
+        updateActivity()
+    }
+
+    func setSlide(_ slide: SlideTracker.Slide?) {
+        slidingFinger.set(slide?.touchID)
+        level.set(slide?.level)
+        updateActivity()
+    }
+
+    private func updateActivity() {
+        if slidingFinger.value != nil {
+            activity.set(.sliding(percent: level.value.map { Int(($0 * 100).rounded()) }))
+        } else {
+            let touches = touches.value
+            activity.set(.fingers(inside: touches.isEmpty ? nil : touches.filter(area.contains).count))
+        }
     }
 
     /// The largest size with the trackpad's proportions that fits.
@@ -245,11 +272,11 @@ final class TrackpadModel: ObservableObject {
     }
 
     var guidance: (title: String, detail: String) {
-        if let slide {
-            guard let level = slide.level else {
+        if case .sliding(let percent) = activity.value {
+            guard let percent else {
                 return ("No Volume Control", "The volume of this output can't be changed from the Mac.")
             }
-            return ("\(Int((level * 100).rounded()))%", "Lift your finger or let go of the key to finish.")
+            return ("\(percent)%", "Lift your finger or let go of the key to finish.")
         }
         guard hasTrackpad else {
             return ("No Trackpad Found", "Connect a trackpad to use MagicPad.")
@@ -257,10 +284,10 @@ final class TrackpadModel: ObservableObject {
         guard isPracticing else {
             return ("Volume Area", "Drag its edges to resize it, or practice with your fingers.")
         }
-        guard let fingersInside else {
+        guard case .fingers(let inside?) = activity.value else {
             return ("Touch the Trackpad", "Your fingers show up here.")
         }
-        switch fingersInside {
+        switch inside {
         case 0: return ("Move Into the Colored Area", "The dot in the middle of your finger has to be inside it.")
         case 1: return ("Hold Right Option and Slide", "Or press once to play or pause.")
         default: return ("Use One Finger", "Slides start with a single finger in the colored area.")

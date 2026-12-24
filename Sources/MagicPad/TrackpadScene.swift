@@ -127,7 +127,7 @@ extension Stage {
     }
 
     func addFingers(_ model: TrackpadModel) {
-        add(At(model) { ($0.bigPadCenter, Fingers(model: model, feed: model.feed, size: $0.bigPad, scale: $0.scale)) }) {
+        add(At(model) { ($0.bigPadCenter, Fingers(model: model, size: $0.bigPad, scale: $0.scale)) }) {
             let layout = SceneLayout(model: model)
             return (
                 layout.bigPadCenter, Placement(layout.inWindow(y: SceneLayout.smallPadY), scale: 1 / layout.scale),
@@ -174,7 +174,13 @@ private struct WindowGlass: View {
 }
 
 private struct GuidanceText: View {
-    @ObservedObject var model: TrackpadModel
+    @ObservedObject private var model: TrackpadModel
+    @ObservedObject private var activity: Live<TrackpadModel.Activity>
+
+    init(model: TrackpadModel) {
+        self.model = model
+        activity = model.activity
+    }
 
     var body: some View {
         VStack(spacing: 5) {
@@ -252,13 +258,7 @@ private struct TrackpadPicture: View {
         let area = model.area.rect(in: size)
         return ZStack(alignment: .leading) {
             Rectangle().fill(Color.accentColor.opacity(0.28))
-            if let level = model.slide?.level {
-                Rectangle()
-                    .fill(LinearGradient(
-                        colors: [Color.accentColor.opacity(0.65), Color.accentColor],
-                        startPoint: .leading, endPoint: .trailing))
-                    .frame(width: area.width * level)
-            }
+            LevelFill(level: model.level, width: area.width)
             HStack {
                 Image(systemName: "speaker.fill")
                 Spacer()
@@ -275,6 +275,22 @@ private struct TrackpadPicture: View {
         .offset(x: area.minX)
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .allowsHitTesting(false)
+    }
+}
+
+/// How much of the volume area is filled during a slide.
+private struct LevelFill: View {
+    @ObservedObject var level: Live<Double?>
+    let width: CGFloat
+
+    var body: some View {
+        if let level = level.value {
+            Rectangle()
+                .fill(LinearGradient(
+                    colors: [Color.accentColor.opacity(0.65), Color.accentColor],
+                    startPoint: .leading, endPoint: .trailing))
+                .frame(width: width * level)
+        }
     }
 }
 
@@ -354,25 +370,34 @@ private struct DotGrid: View {
 
 /// The fingers as drops of glass, which bend the trackpad under them.
 private struct Fingers: View {
-    @ObservedObject var model: TrackpadModel
-    @ObservedObject var feed: TouchFeed
-    let size: CGSize
-    let scale: CGFloat
+    @ObservedObject private var model: TrackpadModel
+    @ObservedObject private var touches: Live<[Touch]>
+    @ObservedObject private var slidingFinger: Live<Int32?>
+    private let size: CGSize
+    private let scale: CGFloat
+
+    init(model: TrackpadModel, size: CGSize, scale: CGFloat) {
+        self.model = model
+        touches = model.touches
+        slidingFinger = model.slidingFinger
+        self.size = size
+        self.scale = scale
+    }
 
     var body: some View {
         ZStack {
-            ForEach(feed.touches, id: \.id) { touch in
+            ForEach(touches.value, id: \.id) { touch in
                 finger(touch)
                     .transition(.scale(scale: 0.4).combined(with: .opacity))
                     .position(x: size.width * touch.x, y: size.height * (1 - touch.y))
             }
         }
         .frame(width: size.width, height: size.height)
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: feed.touches.map(\.id))
+        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: touches.value.map(\.id))
     }
 
     private func finger(_ touch: Touch) -> some View {
-        let isSliding = touch.id == model.slide?.touchID
+        let isSliding = touch.id == slidingFinger.value
         let isInside = isSliding || model.area.contains(touch)
         let diameter = 46 * scale * (isSliding ? 1.18 : 1)
         return ZStack {

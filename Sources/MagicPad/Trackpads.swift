@@ -8,7 +8,8 @@ import MagicPadCore
 /// macOS has no public API for this outside an app's own windows. The framework has no
 /// header either, so the signatures and offsets here are the community-documented ones.
 enum Trackpads {
-    /// Called on the main queue with an ID for the trackpad and the fingers touching it.
+    /// Called on the trackpad's own thread with an ID for the trackpad and the fingers touching it.
+    /// Set it before `restart()`.
     static var onFrame: ((UInt, [Touch]) -> Void)?
     private(set) static var count = 0
     /// Physical size of each trackpad, by the same ID.
@@ -124,9 +125,7 @@ enum Trackpads {
                     y: Double(record.load(fromByteOffset: Trackpads.yOffset, as: Float.self))))
             }
         }
-        let deviceID = UInt(bitPattern: device)
-        let frame = touches
-        DispatchQueue.main.async { Trackpads.onFrame?(deviceID, frame) }
+        Trackpads.onFrame?(UInt(bitPattern: device), touches)
         return 0
     }
 }
