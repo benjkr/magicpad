@@ -52,10 +52,14 @@ struct WindowView: View {
         ZStack(alignment: .topLeading) {
             WindowGlass()
             ZStack {
-                TrackpadPicture(model: model, volume: model.volume.look, size: layout.smallPad, scale: 1)
-                VolumeSymbols(look: model.volume.look, size: layout.smallPad, scale: 1, isWhite: colorScheme == .dark)
-                Grips(look: model.volume.look, size: layout.smallPad)
-                PadCanvas(items: [model.volume], size: layout.smallPad)
+                TrackpadPicture(
+                    model: model, volume: model.volume.look, songs: model.songs.look, size: layout.smallPad, scale: 1)
+                ForEach(model.items) { item in
+                    PlateSymbols(
+                        item: item, look: item.look, size: layout.smallPad, scale: 1, isWhite: colorScheme == .dark)
+                    Grips(look: item.look, size: layout.smallPad)
+                }
+                PadCanvas(items: model.items, size: layout.smallPad)
                     .frame(
                         width: layout.smallPad.width + 2 * PadCanvas.margin,
                         height: layout.smallPad.height + 2 * PadCanvas.margin)
@@ -113,13 +117,20 @@ extension Stage {
         add(At(model) { ($0.bigPadCenter, LiveBlur(radius: 6)
             .clipShape(TrackpadPicture.shape(scale: $0.scale))
             .frame(width: $0.bigPad.width, height: $0.bigPad.height)) }) { pad(0, 1) }
-        add(At(model) { ($0.bigPadCenter, TrackpadPicture(model: model, volume: model.volume.resting, size: $0.bigPad, scale: $0.scale)) }) { pad(1, 1) }
+        add(At(model) { ($0.bigPadCenter, TrackpadPicture(
+            model: model, volume: model.volume.resting, songs: model.songs.resting, size: $0.bigPad, scale: $0.scale)) }) { pad(1, 1) }
         for isWhite in [false, true] {
-            add(At(model) { ($0.bigPadCenter, VolumeSymbols(look: model.volume.resting, size: $0.bigPad, scale: $0.scale, isWhite: isWhite)) }) {
-                pad(isWhite == VolumeSymbols.isWhiteInWindow ? 1 : 0, isWhite ? 1 : 0)
+            add(At(model) { layout in (layout.bigPadCenter, ZStack {
+                ForEach(model.items) { item in
+                    PlateSymbols(item: item, look: item.resting, size: layout.bigPad, scale: layout.scale, isWhite: isWhite)
+                }
+            }) }) {
+                pad(isWhite == PlateSymbols.isWhiteInWindow ? 1 : 0, isWhite ? 1 : 0)
             }
         }
-        add(At(model) { ($0.inWindow(y: Size.smallPadY), Grips(look: model.volume.resting, size: $0.smallPad)) }, fade: .quick) {
+        add(At(model) { layout in (layout.inWindow(y: Size.smallPadY), ZStack {
+            ForEach(model.items) { Grips(look: $0.resting, size: layout.smallPad) }
+        }) }, fade: .quick) {
             let layout = layout()
             let center = layout.inWindow(y: Size.smallPadY)
             return (center, Placement(center), Placement(layout.bigPadCenter, scale: layout.scale, opacity: 0))
@@ -210,20 +221,22 @@ private struct GuidanceText: View {
 private struct Controls: View {
     @ObservedObject private var model: TrackpadModel
     @ObservedObject private var volume: Live<PadItem.Look>
+    @ObservedObject private var songs: Live<PadItem.Look>
 
     init(model: TrackpadModel) {
         self.model = model
         volume = model.volume.resting
+        songs = model.songs.resting
     }
 
     var body: some View {
-        let isMoved = volume.value.area != model.volume.standard
+        let isMoved = model.items.contains(where: \.isMoved)
         HStack(spacing: 10) {
             Button("Try") { model.onPractice?() }
                 .glassButton(isProminent: true)
                 .disabled(!model.hasTrackpad)
             if isMoved {
-                Button("Reset Area") { model.volume.putDown(at: model.volume.standard) }
+                Button("Reset Areas") { for item in model.items { item.putDown(at: item.standard) } }
                     .glassButton()
             }
         }
@@ -256,6 +269,7 @@ private struct EscHint: View {
 private struct TrackpadPicture: View {
     let model: TrackpadModel
     let volume: Live<PadItem.Look>
+    let songs: Live<PadItem.Look>
     let size: CGSize
     /// How much larger than in the window everything is.
     let scale: CGFloat
@@ -270,6 +284,7 @@ private struct TrackpadPicture: View {
             .glass(in: shape)
             .overlay(DotGrid(scale: scale).clipShape(shape))
             .overlay(GlassRim(shape: shape))
+            .overlay(SongRegion(model: model, look: songs, size: size, scale: scale))
             .overlay(VolumeRegion(model: model, look: volume, size: size, scale: scale))
             .frame(width: size.width, height: size.height)
     }
@@ -326,7 +341,7 @@ private struct Fingers: View {
 
     private func finger(_ touch: Touch) -> some View {
         let isSliding = touch.id == slidingFinger.value
-        let isInside = isSliding || model.volume.area.contains(touch)
+        let isInside = isSliding || model.items.contains { $0.area.contains(touch) }
         let diameter = 46 * scale * (isSliding ? 1.18 : 1)
         return ZStack {
             Color.clear.glass(in: Circle(), tint: isInside ? .accentColor.opacity(0.35) : nil)

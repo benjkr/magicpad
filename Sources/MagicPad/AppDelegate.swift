@@ -5,6 +5,7 @@ import MagicPadCore
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static let jumpKey = "jumpsToFinger"
     private static let areaKey = "volumeArea"
+    private static let songAreaKey = "songArea"
 
     private let debug = CommandLine.arguments.contains("--debug")
     private let overlay = Overlay()
@@ -30,9 +31,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         tracker.jumpsToFinger = UserDefaults.standard.bool(forKey: Self.jumpKey)
-        if let saved = UserDefaults.standard.array(forKey: Self.areaKey) as? [Double],
-            let area = PadArea(saved: saved) {
-            tracker.area = area
+        if let area = savedArea(Self.areaKey) { tracker.area = area }
+        if let area = savedArea(Self.songAreaKey) {
+            tracker.songArea = area
+        } else {
+            // The volume area may have been moved to where the song area normally is, before there was one.
+            tracker.songArea = PadArea.standardSongs.clear(of: [tracker.area]) ?? .standardSongs
+            save(tracker.songArea, Self.songAreaKey)
         }
         buildMenu()
         pointer.onPress = { [weak self] in self?.press() }
@@ -67,8 +72,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func show(_ report: SlideTracker.Report) {
         for event in report.events {
             switch event {
-            case .began:
-                hasPressed = false
+            case .began(let canPress):
+                hasPressed = !canPress
                 pointer.engage()
                 overlay.prepare()
                 checkSlide(after: SlideTracker.quietLimit)
@@ -79,6 +84,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 overlay.show(.volume(level))
             case .noVolumeControl:
                 overlay.show(.noVolumeControl)
+            case .skipped(let skip):
+                overlay.show(.skip(skip))
             case .ended(let wasTap):
                 NSObject.cancelPreviousPerformRequests(
                     withTarget: self, selector: #selector(checkSlide as () -> Void), object: nil)
@@ -123,6 +130,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         perform(#selector(checkSlide as () -> Void), with: nil, afterDelay: delay)
     }
 
+    // MARK: Areas
+
+    private func savedArea(_ key: String) -> PadArea? {
+        (UserDefaults.standard.array(forKey: key) as? [Double]).flatMap(PadArea.init(saved:))
+    }
+
+    private func save(_ area: PadArea, _ key: String) {
+        UserDefaults.standard.set(area.saved, forKey: key)
+    }
+
+    private func makeAreaWindow() -> TrackpadAreaWindow {
+        let volume = PadItem(
+            area: tracker.area, standard: .standardVolume, symbols: ("speaker.fill", "speaker.wave.3.fill")
+        ) { [weak self] area in
+            self?.tracker.area = area
+            self?.save(area, Self.areaKey)
+        }
+        let songs = PadItem(
+            area: tracker.songArea, standard: .standardSongs, symbols: ("backward.fill", "forward.fill")
+        ) { [weak self] area in
+            self?.tracker.songArea = area
+            self?.save(area, Self.songAreaKey)
+        }
+        return TrackpadAreaWindow(model: TrackpadModel(volume: volume, songs: songs))
+    }
+
     // MARK: Trackpad changes
 
     /// Waits a moment, because a trackpad is not ready the instant it connects or wakes.
@@ -149,7 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         jumpItem.target = self
         updateItem.target = self
         let areaItem = NSMenuItem(
-            title: "Trackpad Area…", action: #selector(showArea), keyEquivalent: "")
+            title: "Trackpad Areas…", action: #selector(showArea), keyEquivalent: "")
         areaItem.target = self
         menu.addItem(trackpadItem)
         menu.addItem(.separator())
@@ -179,16 +212,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuWillOpen(_ menu: NSMenu) {
         trackpadItem.title = Trackpads.count == 0
-            ? "No trackpad found" : "Hold right ⌥, then slide for volume or press to play or pause"
+            ? "No trackpad found" : "Hold right ⌥, then slide for volume, press to pause or swipe for songs"
         jumpItem.state = tracker.jumpsToFinger ? .on : .off
         updateItem.title = updater?.menuTitle ?? ""
     }
 
     @objc private func showArea() {
-        let window = areaWindow ?? TrackpadAreaWindow(area: tracker.area) { [weak self] area in
-            self?.tracker.area = area
-            UserDefaults.standard.set(area.saved, forKey: Self.areaKey)
-        }
+        let window = areaWindow ?? makeAreaWindow()
         window.onPractice = { [weak self] in self?.pointer.staysFrozen = $0 }
         areaWindow = window
         window.show()

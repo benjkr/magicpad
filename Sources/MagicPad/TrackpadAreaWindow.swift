@@ -2,7 +2,7 @@ import AppKit
 import MagicPadCore
 import SwiftUI
 
-/// Shows the volume area on a picture of the trackpad, where it can be moved and resized.
+/// Shows the areas on a picture of the trackpad, where they can be moved and resized.
 /// Practicing grows the window to the full screen, shows the fingers live and hides the
 /// pointer, until Esc is pressed.
 @MainActor
@@ -22,13 +22,13 @@ final class TrackpadAreaWindow {
     private var escMonitor: Any?
     private static let escKey: UInt16 = 53
 
-    init(area: PadArea, onAreaChange: @escaping (PadArea) -> Void) {
-        model = TrackpadModel(area: area, onAreaChange: onAreaChange)
+    init(model: TrackpadModel) {
+        self.model = model
         let frame = NSRect(origin: .zero, size: SceneLayout.windowSize)
         window = GlassWindow(
             contentRect: frame, styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered, defer: true)
-        window.title = "Trackpad Area"
+        window.title = "Trackpad Areas"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isOpaque = false
@@ -217,14 +217,22 @@ final class TrackpadModel: ObservableObject {
     let slidingFinger = Live<Int32?>(nil)
     /// How far a slide has turned the volume, or nil without one.
     let level = Live<Double?>(nil)
-    let activity = Live(Activity.fingers(inside: nil))
+    /// What a swipe has skipped to, until the finger lifts.
+    let skip = Live<Skip?>(nil)
+    let activity = Live(Activity.idle)
 
     /// What the text is about.
     enum Activity: Equatable {
-        /// How many fingers are on the volume area, or nil when none are on the trackpad.
-        case fingers(inside: Int?)
+        /// No fingers on the trackpad.
+        case idle
+        case outside
+        case onVolume
+        case onSongs
+        case severalFingers
         /// The volume in percent, or nil when the output has no volume control.
         case sliding(percent: Int?)
+        /// Nil until it has skipped a song.
+        case swiping(Skip?)
     }
 
     @Published var hasTrackpad = true
@@ -235,10 +243,19 @@ final class TrackpadModel: ObservableObject {
     @Published var windowOrigin = CGPoint.zero
     @Published var screenSize = CGSize(width: 1440, height: 900)
     let volume: PadItem
+    let songs: PadItem
+    /// The last one is on top.
+    var items: [PadItem] { [songs, volume] }
     var onPractice: (() -> Void)?
 
-    init(area: PadArea, onAreaChange: @escaping (PadArea) -> Void) {
-        volume = PadItem(area: area, standard: .standardVolume, onChange: onAreaChange)
+    init(volume: PadItem, songs: PadItem) {
+        self.volume = volume
+        self.songs = songs
+    }
+
+    /// For what lights up in a plate. White hardly shows in the light window, but does on the dimmed screen.
+    func fillColor(_ colorScheme: ColorScheme) -> Color {
+        colorScheme == .light && !isExpanded ? .black.opacity(0.22) : .white.opacity(0.45)
     }
 
     func setTouches(_ touches: [Touch]) {
@@ -247,18 +264,33 @@ final class TrackpadModel: ObservableObject {
     }
 
     func setSlide(_ slide: SlideTracker.Slide?) {
+        action = slide?.action
         slidingFinger.set(slide?.touchID)
-        level.set(slide?.level)
+        if case .volume(let level) = action { self.level.set(level) } else { level.set(nil) }
+        if case .song(let skip) = action { self.skip.set(skip) } else { skip.set(nil) }
         updateActivity()
     }
 
+    private var action: SlideTracker.Slide.Action?
+
     private func updateActivity() {
-        if slidingFinger.value != nil {
-            activity.set(.sliding(percent: level.value.map { Int(($0 * 100).rounded()) }))
-        } else {
-            let touches = touches.value
-            activity.set(.fingers(inside: touches.isEmpty ? nil : touches.filter(volume.area.contains).count))
+        activity.set(currentActivity)
+    }
+
+    private var currentActivity: Activity {
+        switch action {
+        case .volume(let level): return .sliding(percent: level.map { Int(($0 * 100).rounded()) })
+        case .song(let skip): return .swiping(skip)
+        case nil: break
         }
+        let touches = touches.value
+        if touches.isEmpty { return .idle }
+        // The same order as in `SlideTracker`: what overlaps belongs to the volume.
+        let onVolume = touches.filter(volume.area.contains).count
+        let onSongs = touches.filter(songs.area.contains).count
+        if onVolume == 1 { return .onVolume }
+        if onSongs == 1 { return .onSongs }
+        return onVolume + onSongs == 0 ? .outside : .severalFingers
     }
 
     /// The largest size with the trackpad's proportions that fits.
@@ -274,19 +306,27 @@ final class TrackpadModel: ObservableObject {
             }
             return ("\(percent)%", "Lift your finger or let go of the key to finish.")
         }
+        if case .swiping(let skip) = activity.value {
+            switch skip {
+            case .next: return ("Next Song", "Lift your finger to swipe again.")
+            case .previous: return ("Previous Song", "Lift your finger to swipe again.")
+            case nil: return ("Swipe Left or Right", Self.swipeHint)
+            }
+        }
         guard hasTrackpad else {
             return ("No Trackpad Found", "Connect a trackpad to use MagicPad.")
         }
         guard isPracticing else {
-            return ("Volume Area", "Drag it anywhere on the trackpad, or drag its edges to resize it.")
+            return ("Volume and Songs", "Drag an area to move it, or drag its edges to resize it.")
         }
-        guard case .fingers(let inside?) = activity.value else {
-            return ("Touch the Trackpad", "Your fingers show up here.")
-        }
-        switch inside {
-        case 0: return ("Move Into the Volume Area", "The dot in the middle of your finger has to be inside it.")
-        case 1: return ("Hold Right Option and Slide", "Or press once to play or pause.")
-        default: return ("Use One Finger", "Slides start with a single finger in the volume area.")
+        switch activity.value {
+        case .outside: return ("Move Into an Area", "The dot in the middle of your finger has to be inside it.")
+        case .onVolume: return ("Hold Right Option and Slide", "Or press once to play or pause.")
+        case .onSongs: return ("Hold Right Option and Swipe", Self.swipeHint)
+        case .severalFingers: return ("Use One Finger", "Slides and swipes start with a single finger in an area.")
+        default: return ("Touch the Trackpad", "Your fingers show up here.")
         }
     }
+
+    private static let swipeHint = "Right for the next song, left for the previous one."
 }

@@ -1,4 +1,5 @@
 import AppKit
+import MagicPadCore
 import SwiftUI
 
 /// The small glass popup in the top-right corner of the screen. macOS only shows its own for
@@ -11,6 +12,7 @@ final class Overlay: NSObject {
         /// Something was just played or paused. `isPlaying` is nil when macOS doesn't tell which, and
         /// `volume` when the output has no volume control.
         case playback(isPlaying: Bool?, volume: Double?)
+        case skip(Skip)
     }
 
     private let panel: NSPanel
@@ -53,8 +55,15 @@ final class Overlay: NSObject {
     func show(_ content: Content) {
         NSObject.cancelPreviousPerformRequests(withTarget: self)
         // While the popup is invisible, everything goes straight to its place.
-        model.isAnimated = model.isShown
+        let wasSkip = model.skip != nil
+        model.isAnimated = model.isShown && !wasSkip
         nextSymbol = nil
+        var skip: Skip?
+        if case .skip(let direction) = content {
+            skip = direction
+            model.isAnimated = false
+        }
+        if model.skip != skip { model.skip = skip }
         switch content {
         case .volume(let level):
             showVolume(level)
@@ -66,13 +75,16 @@ final class Overlay: NSObject {
             showVolume(volume)
             let symbol = isPlaying.map { $0 ? PlaybackSymbol.play : .pause } ?? .either
             nextSymbol = symbol
-            if model.isShown {
+            if model.isShown, !wasSkip {
                 showSymbol(symbol)
             } else {
                 // Starts as the volume, or else as what it was, so that you see it change.
-                showSymbol(volume == nil ? symbol.opposite : nil)
+                showSymbol(volume == nil || wasSkip ? symbol.opposite : nil)
                 perform(#selector(showNextSymbol), with: nil, afterDelay: 0.05)
             }
+        case .skip:
+            showSymbol(nil)
+            model.skips += 1
         }
         if !panel.isVisible {
             moveToCorner()
@@ -135,6 +147,10 @@ private final class OverlayModel: ObservableObject {
     @Published var symbol: PlaybackSymbol?
     /// Whether the next change is animated.
     var isAnimated = false
+    /// Only there after changing songs.
+    @Published var skip: Skip?
+    /// Counts the skipped songs, so that every one of them shows when the popup is still there.
+    @Published var skips = 0
     @Published var isShown = false
 }
 
@@ -173,7 +189,14 @@ private struct OverlayView: View {
 
     @ViewBuilder
     private var glass: some View {
-        if model.waves == nil, model.symbol == nil {
+        if let skip = model.skip {
+            Image(systemName: skip == .next ? "forward.fill" : "backward.fill")
+                .font(.system(size: 18, weight: .medium))
+                .bounce(model.skips)
+                .frame(width: Self.symbolWidth, height: VolumeBar.popupSize.height)
+                .panelGlass(in: Capsule())
+                .overlay(GlassRim(shape: Capsule()))
+        } else if model.waves == nil, model.symbol == nil {
             Label("No Volume Control", systemImage: "speaker.slash.fill")
                 .padding(.horizontal, 20)
                 .frame(height: VolumeBar.popupSize.height)
@@ -218,6 +241,17 @@ private struct OverlayView: View {
             }
             // Appearing is an animation too, but only of the popup as a whole.
             .transaction { if !model.isAnimated { $0.animation = nil } }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func bounce(_ count: Int) -> some View {
+        if #available(macOS 14.0, *) {
+            symbolEffect(.bounce, value: count)
+        } else {
+            self
+        }
     }
 }
 
