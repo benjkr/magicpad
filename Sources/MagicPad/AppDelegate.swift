@@ -28,8 +28,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         tracker.jumpsToFinger = UserDefaults.standard.bool(forKey: Self.jumpKey)
-        if let saved = UserDefaults.standard.array(forKey: Self.areaKey) as? [Double], saved.count == 3 {
-            tracker.area = VolumeArea(left: saved[0], right: saved[1], bottom: saved[2])
+        if let saved = UserDefaults.standard.array(forKey: Self.areaKey) as? [Double],
+            let area = PadArea(saved: saved) {
+            tracker.area = area
         }
         buildMenu()
         pointer.onPress = { [weak self] in self?.press() }
@@ -176,7 +177,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func showArea() {
         let window = areaWindow ?? TrackpadAreaWindow(area: tracker.area) { [weak self] area in
             self?.tracker.area = area
-            UserDefaults.standard.set([area.left, area.right, area.bottom], forKey: Self.areaKey)
+            UserDefaults.standard.set(area.saved, forKey: Self.areaKey)
         }
         window.onPractice = { [weak self] in self?.pointer.staysFrozen = $0 }
         areaWindow = window

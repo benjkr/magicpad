@@ -2,7 +2,7 @@ import AppKit
 import MagicPadCore
 import SwiftUI
 
-/// Shows the volume area on a picture of the trackpad. The area's edges can be dragged.
+/// Shows the volume area on a picture of the trackpad, where it can be moved and resized.
 /// Practicing grows the window to the full screen, shows the fingers live and hides the
 /// pointer, until Esc is pressed.
 @MainActor
@@ -22,7 +22,7 @@ final class TrackpadAreaWindow {
     private var escMonitor: Any?
     private static let escKey: UInt16 = 53
 
-    init(area: VolumeArea, onAreaChange: @escaping (VolumeArea) -> Void) {
+    init(area: PadArea, onAreaChange: @escaping (PadArea) -> Void) {
         model = TrackpadModel(area: area, onAreaChange: onAreaChange)
         let frame = NSRect(origin: .zero, size: SceneLayout.windowSize)
         window = GlassWindow(
@@ -234,18 +234,11 @@ final class TrackpadModel: ObservableObject {
     /// Top-left corner of the window on the screen, with y running down.
     @Published var windowOrigin = CGPoint.zero
     @Published var screenSize = CGSize(width: 1440, height: 900)
-    @Published var area: VolumeArea {
-        didSet { if area != oldValue { onAreaChange(area) } }
-    }
-    /// How far from an edge it was grabbed, so that the edge doesn't jump to the pointer. Not
-    /// `@State` in the view, because the command line tools for macOS 27 can't build that.
-    var grabbedAt: CGFloat?
+    let volume: PadItem
     var onPractice: (() -> Void)?
-    private let onAreaChange: (VolumeArea) -> Void
 
-    init(area: VolumeArea, onAreaChange: @escaping (VolumeArea) -> Void) {
-        self.area = area
-        self.onAreaChange = onAreaChange
+    init(area: PadArea, onAreaChange: @escaping (PadArea) -> Void) {
+        volume = PadItem(area: area, standard: .standardVolume, onChange: onAreaChange)
     }
 
     func setTouches(_ touches: [Touch]) {
@@ -264,7 +257,7 @@ final class TrackpadModel: ObservableObject {
             activity.set(.sliding(percent: level.value.map { Int(($0 * 100).rounded()) }))
         } else {
             let touches = touches.value
-            activity.set(.fingers(inside: touches.isEmpty ? nil : touches.filter(area.contains).count))
+            activity.set(.fingers(inside: touches.isEmpty ? nil : touches.filter(volume.area.contains).count))
         }
     }
 
@@ -285,7 +278,7 @@ final class TrackpadModel: ObservableObject {
             return ("No Trackpad Found", "Connect a trackpad to use MagicPad.")
         }
         guard isPracticing else {
-            return ("Volume Area", "Drag its edges to resize it, or practice with your fingers.")
+            return ("Volume Area", "Drag it anywhere on the trackpad, or drag its edges to resize it.")
         }
         guard case .fingers(let inside?) = activity.value else {
             return ("Touch the Trackpad", "Your fingers show up here.")

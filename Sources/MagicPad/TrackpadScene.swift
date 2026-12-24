@@ -52,9 +52,13 @@ struct WindowView: View {
         ZStack(alignment: .topLeading) {
             WindowGlass()
             ZStack {
-                TrackpadPicture(model: model, size: layout.smallPad, scale: 1)
-                VolumeSymbols(model: model, size: layout.smallPad, scale: 1, isWhite: colorScheme == .dark)
-                Handles(model: model, size: layout.smallPad)
+                TrackpadPicture(model: model, volume: model.volume.look, size: layout.smallPad, scale: 1)
+                VolumeSymbols(look: model.volume.look, size: layout.smallPad, scale: 1, isWhite: colorScheme == .dark)
+                Grips(look: model.volume.look, size: layout.smallPad)
+                PadCanvas(items: [model.volume], size: layout.smallPad)
+                    .frame(
+                        width: layout.smallPad.width + 2 * PadCanvas.margin,
+                        height: layout.smallPad.height + 2 * PadCanvas.margin)
             }
             .position(x: size.width / 2, y: SceneLayout.smallPadY)
             GuidanceText(model: model)
@@ -109,13 +113,13 @@ extension Stage {
         add(At(model) { ($0.bigPadCenter, LiveBlur(radius: 6)
             .clipShape(TrackpadPicture.shape(scale: $0.scale))
             .frame(width: $0.bigPad.width, height: $0.bigPad.height)) }) { pad(0, 1) }
-        add(At(model) { ($0.bigPadCenter, TrackpadPicture(model: model, size: $0.bigPad, scale: $0.scale)) }) { pad(1, 1) }
+        add(At(model) { ($0.bigPadCenter, TrackpadPicture(model: model, volume: model.volume.resting, size: $0.bigPad, scale: $0.scale)) }) { pad(1, 1) }
         for isWhite in [false, true] {
-            add(At(model) { ($0.bigPadCenter, VolumeSymbols(model: model, size: $0.bigPad, scale: $0.scale, isWhite: isWhite)) }) {
+            add(At(model) { ($0.bigPadCenter, VolumeSymbols(look: model.volume.resting, size: $0.bigPad, scale: $0.scale, isWhite: isWhite)) }) {
                 pad(isWhite == VolumeSymbols.isWhiteInWindow ? 1 : 0, isWhite ? 1 : 0)
             }
         }
-        add(At(model) { ($0.inWindow(y: Size.smallPadY), Handles(model: model, size: $0.smallPad)) }, fade: .quick) {
+        add(At(model) { ($0.inWindow(y: Size.smallPadY), Grips(look: model.volume.resting, size: $0.smallPad)) }, fade: .quick) {
             let layout = layout()
             let center = layout.inWindow(y: Size.smallPadY)
             return (center, Placement(center), Placement(layout.bigPadCenter, scale: layout.scale, opacity: 0))
@@ -204,19 +208,27 @@ private struct GuidanceText: View {
 }
 
 private struct Controls: View {
-    @ObservedObject var model: TrackpadModel
+    @ObservedObject private var model: TrackpadModel
+    @ObservedObject private var volume: Live<PadItem.Look>
+
+    init(model: TrackpadModel) {
+        self.model = model
+        volume = model.volume.resting
+    }
 
     var body: some View {
+        let isMoved = volume.value.area != model.volume.standard
         HStack(spacing: 10) {
-            Button("Practice") { model.onPractice?() }
+            Button("Try") { model.onPractice?() }
                 .glassButton(isProminent: true)
                 .disabled(!model.hasTrackpad)
-            if model.area != .standard {
-                Button("Reset Area") { model.area = .standard }
+            if isMoved {
+                Button("Reset Area") { model.volume.putDown(at: model.volume.standard) }
                     .glassButton()
             }
         }
         .fixedSize()
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: isMoved)
         // Both windows are on screen for a moment, and only one of them is the active one.
         .environment(\.controlActiveState, .key)
     }
@@ -242,7 +254,8 @@ private struct EscHint: View {
 }
 
 private struct TrackpadPicture: View {
-    @ObservedObject var model: TrackpadModel
+    let model: TrackpadModel
+    let volume: Live<PadItem.Look>
     let size: CGSize
     /// How much larger than in the window everything is.
     let scale: CGFloat
@@ -257,63 +270,8 @@ private struct TrackpadPicture: View {
             .glass(in: shape)
             .overlay(DotGrid(scale: scale).clipShape(shape))
             .overlay(GlassRim(shape: shape))
-            .overlay(VolumeRegion(model: model, size: size, scale: scale))
+            .overlay(VolumeRegion(model: model, look: volume, size: size, scale: scale))
             .frame(width: size.width, height: size.height)
-    }
-}
-
-/// The edges of the volume area, to drag them.
-private struct Handles: View {
-    @ObservedObject var model: TrackpadModel
-    let size: CGSize
-
-    private static let space = "trackpad"
-
-    var body: some View {
-        let plate = VolumeRegion.frame(of: model.area, in: size, scale: 1)
-        ZStack(alignment: .topLeading) {
-            handle(.left, of: plate, at: CGPoint(x: plate.minX + 8, y: plate.midY))
-            handle(.right, of: plate, at: CGPoint(x: plate.maxX - 8, y: plate.midY))
-            handle(.bottom, of: plate, at: CGPoint(
-                x: plate.midX, y: plate.maxY - RegionGrip.bottomInset(plateHeight: plate.height)))
-        }
-        .frame(width: size.width, height: size.height)
-        .coordinateSpace(name: Self.space)
-    }
-
-    private func handle(_ edge: VolumeArea.Edge, of plate: CGRect, at point: CGPoint) -> some View {
-        let isBottom = edge == .bottom
-        return RegionGrip(isBottom: isBottom, plateHeight: plate.height)
-            // Larger than it looks, so it is easy to grab.
-            .frame(width: isBottom ? 80 : 24, height: isBottom ? 24 : 44)
-            .contentShape(Rectangle())
-            .onHover { isInside in
-                let resize: NSCursor = isBottom ? .resizeUpDown : .resizeLeftRight
-                (isInside ? resize : NSCursor.arrow).set()
-            }
-            .gesture(
-                DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
-                    .onChanged { drag in
-                        let area = model.area.rect(in: size)
-                        let current = isBottom ? area.maxY : edge == .left ? area.minX : area.maxX
-                        let pointer = isBottom ? drag.location.y : drag.location.x
-                        let grabbedAt = model.grabbedAt ?? pointer - current
-                        model.grabbedAt = grabbedAt
-                        let position = (pointer - grabbedAt) / (isBottom ? size.height : size.width)
-                        model.area.move(edge, to: Double(isBottom ? 1 - position : position))
-                    }
-                    .onEnded { _ in model.grabbedAt = nil }
-            )
-            .position(point)
-    }
-}
-
-extension VolumeArea {
-    /// The area in a picture of the trackpad, where y runs down from the top.
-    func rect(in size: CGSize) -> CGRect {
-        CGRect(
-            x: size.width * left, y: 0,
-            width: size.width * (right - left), height: size.height * (1 - bottom))
     }
 }
 
@@ -368,7 +326,7 @@ private struct Fingers: View {
 
     private func finger(_ touch: Touch) -> some View {
         let isSliding = touch.id == slidingFinger.value
-        let isInside = isSliding || model.area.contains(touch)
+        let isInside = isSliding || model.volume.area.contains(touch)
         let diameter = 46 * scale * (isSliding ? 1.18 : 1)
         return ZStack {
             Color.clear.glass(in: Circle(), tint: isInside ? .accentColor.opacity(0.35) : nil)
