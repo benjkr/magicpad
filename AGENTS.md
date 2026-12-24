@@ -1,7 +1,7 @@
 # Working on MagicPad
 
 MagicPad is a Mac menu bar app: hold right Option and slide along the top edge of the trackpad to change the
-volume, press there to play or pause. `README.md` says what it does for users. This file says how to work on it.
+volume, press there to play or pause, or swipe under it to change songs. `README.md` says what it does for users. This file says how to work on it.
 
 ## Rules
 
@@ -20,14 +20,15 @@ volume, press there to play or pause. `README.md` says what it does for users. T
 
 | Where | What |
 |---|---|
-| `Sources/MagicPadCore` | Logic without Apple frameworks: slides, areas, versions, build progress, the report about a failed update. Has unit tests. |
-| `Sources/MagicPad/SlideTracker.swift` | Turns fingers into volume on the trackpad's thread, and reports to the main thread what to show |
+| `Sources/MagicPadCore` | Logic without Apple frameworks: slides, swipes, areas, versions, build progress, the report about a failed update. Has unit tests. |
+| `Sources/MagicPad/SlideTracker.swift` | Turns fingers into volume and skipped songs on the trackpad's thread, and reports to the main thread what to show |
 | `Sources/MagicPad/SystemVolume.swift` | The volume, changed in the background |
 | `Sources/MagicPad/AppDelegate.swift` | Starts everything, the menu, shows what `SlideTracker` reports |
 | `Sources/MagicPad/Trackpads.swift` | Fingers, from the private MultitouchSupport framework |
-| `Sources/MagicPad/TrackpadAreaWindow.swift`, `TrackpadScene.swift`, `Stage.swift` | The Trackpad Area window, and what its Try button starts. The code and this file call that Practice. |
-| `Sources/MagicPad/VolumeRegion.swift` | The volume area: a plate of glass on top of the trackpad |
-| `Sources/MagicPad/PadCanvas.swift` | Moving and resizing what lies on the trackpad. More things than the volume area will come, so keep it independent of volume. |
+| `Sources/MagicPad/TrackpadAreaWindow.swift`, `TrackpadScene.swift`, `Stage.swift` | The Trackpad Areas window, and what its Try button starts. The code and this file call that Practice. |
+| `Sources/MagicPad/Plate.swift` | How an area looks: a plate of glass on top of the trackpad |
+| `Sources/MagicPad/VolumeRegion.swift`, `SongRegion.swift` | What lights up in the volume area and the song area |
+| `Sources/MagicPad/PadCanvas.swift` | Moving and resizing what lies on the trackpad. More than the volume and song areas will come, so keep it independent of them. |
 | `Sources/MagicPad/Glass.swift`, `LiveBlur.swift` | Glass and blur |
 | `Sources/MagicPad/Updater.swift`, `UpdateBubble.swift`, `UpdateNotification.swift` | Check for Updates |
 | `Sources/MagicPad/SystemInfo.swift` | What Copy for Agent says about the Mac when an update fails |
@@ -69,6 +70,7 @@ ignores, so they exist only on that PC. Run them from that folder in Git Bash. T
    is a dev build whose fingers come from a script instead of a trackpad.
 3. **Test** (about 20 seconds): `python fast.py` runs the live checks and the unit tests. All must pass. After changing
    `MagicPadCore` or its tests, first run `python mkunit.py <project folder> && bash helpers.sh`, and correct the number of tests in `fast.py`.
+   `fast_songs.py` is the version that also checks the song area.
    Before a release, also run `bash tools27.sh <project folder>`: it builds as if with the tools for macOS 27, which the test Mac doesn't have.
 4. **Test updating**, if that changed: `PROJECT=<project folder> bash updpack.sh`, then `python upd.py same`, `bad` and `good`. This uses local files. `good` takes
    about 10 seconds. Run `updpack.sh` again after `good`, because that replaces the test copy.
@@ -77,6 +79,8 @@ ignores, so they exist only on that PC. Run them from that folder in Git Bash. T
 
 Good to know:
 
+- All sessions share that Mac, its screen and `build/livetest`. While another one is at work, copy the scripts to your own worktree and
+  change the folders, app id and `/tmp` files in them. Never run two tests or films at once: both then give wrong results.
 - The Mac sometimes clicks a Finder window by itself, which ends Practice. That is not a bug in MagicPad. Close Finder's windows first.
 - Don't control other apps with `osascript`: it opens a permission question and waits forever. Click through `vnc.py` instead.
 - Quitting an app while macOS asks to allow its notifications counts as "no". The bubble then shows the message instead.
@@ -87,7 +91,8 @@ Good to know:
 | Command | Films |
 |---|---|
 | `python film.py glass dark "Big Sur.madesktop"` | The window, Practice and a slide (about 20 seconds) |
-| `python filmarea.py dark` (or `light`) | Moving and resizing the volume area, Practice, a slide and Reset Area (about 20 seconds) |
+| `python filmarea.py dark` (or `light`) | Moving and resizing the volume area, Practice, a slide and Reset Areas (about 20 seconds) |
+| `python filmsongs.py dark` (or `light`) | From the menu: moving the song area, Practice, swiping both ways, and the song that plays before and after (about 40 seconds) |
 | `bash failpack.sh <project folder>`, then `python failtest.py film 1654,227` | An update that fails, and Copy for Agent. What it copied is in `p/prompt.txt`. |
 | `python filmupd.py` | A complete update from GitHub, uncut (about 30 seconds). Needs an older release built in `~/v020` on the Mac. |
 | `bash updpack.sh X.Y.Z name`, then `python filmupd.py local name` | The same for a version that isn't released yet, from local files. With a new name, macOS asks to allow notifications, like on a new Mac. |

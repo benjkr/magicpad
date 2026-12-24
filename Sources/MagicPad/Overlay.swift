@@ -1,4 +1,5 @@
 import AppKit
+import MagicPadCore
 import SwiftUI
 
 /// The small glass popup in the top-right corner of the screen. macOS only shows its own for
@@ -9,6 +10,7 @@ final class Overlay: NSObject {
         case volume(Double)
         case noVolumeControl
         case playPause
+        case skip(Skip)
     }
 
     private let panel: NSPanel
@@ -55,6 +57,9 @@ final class Overlay: NSObject {
             kind = .volume(waves: Int((level * 3).rounded(.up)))
         case .noVolumeControl: kind = .noVolumeControl
         case .playPause: kind = .playPause
+        case .skip(let skip):
+            kind = .skip(skip)
+            model.skips += 1
         }
         if model.content != kind { model.content = kind }
         if !panel.isVisible {
@@ -98,9 +103,12 @@ private final class OverlayModel: ObservableObject {
         case volume(waves: Int)
         case noVolumeControl
         case playPause
+        case skip(Skip)
     }
 
     @Published var content = Content.volume(waves: 0)
+    /// Counts the skipped songs, so that every one of them shows when the popup is still there.
+    @Published var skips = 0
     @Published var isShown = false
 }
 
@@ -144,9 +152,27 @@ private struct OverlayView: View {
             Label("No Volume Control", systemImage: "speaker.slash.fill")
                 .padding(.horizontal, 20)
         case .playPause:
-            Image(systemName: "playpause.fill")
-                .font(.system(size: 18, weight: .medium))
-                .frame(width: 76)
+            symbol("playpause.fill")
+        case .skip(let skip):
+            symbol(skip == .next ? "forward.fill" : "backward.fill")
+                .bounce(model.skips)
+        }
+    }
+
+    private func symbol(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 18, weight: .medium))
+            .frame(width: 76)
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func bounce(_ count: Int) -> some View {
+        if #available(macOS 14.0, *) {
+            symbolEffect(.bounce, value: count)
+        } else {
+            self
         }
     }
 }

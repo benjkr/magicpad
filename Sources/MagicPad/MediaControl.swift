@@ -1,13 +1,18 @@
 import CoreFoundation
 import Darwin
 import Dispatch
+import MagicPadCore
 
-/// Plays or pauses whatever app is playing, like the play/pause key on the keyboard.
-/// This uses Apple's private MediaRemote framework, because pressing that key from an app
+/// Controls whatever app is playing, like the media keys on the keyboard.
+/// This uses Apple's private MediaRemote framework, because pressing those keys from an app
 /// would need a permission.
 enum MediaControl {
     private typealias SendCommand = @convention(c) (UInt32, CFDictionary?) -> Bool
-    private static let togglePlayPauseCommand: UInt32 = 2
+    private enum Command: UInt32 {
+        case togglePlayPause = 2
+        case nextTrack = 4
+        case previousTrack = 5
+    }
 
     private static let sendCommand: SendCommand? = {
         guard let library = dlopen(
@@ -23,7 +28,11 @@ enum MediaControl {
         queue.async { _ = sendCommand }
     }
 
-    static func togglePlayPause() {
-        queue.async { _ = sendCommand?(togglePlayPauseCommand, nil) }
+    static func togglePlayPause() { send(.togglePlayPause) }
+
+    static func skip(_ skip: Skip) { send(skip == .next ? .nextTrack : .previousTrack) }
+
+    private static func send(_ command: Command) {
+        queue.async { _ = sendCommand?(command.rawValue, nil) }
     }
 }
