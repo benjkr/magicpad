@@ -123,9 +123,17 @@ private struct BubbleView: View {
                 Button("Update", action: install).buttonStyle(BubbleButton(isProminent: true))
                 Button("Later", action: model.close).buttonStyle(BubbleButton())
                 Spacer(minLength: 0)
-                Button("What's New") { NSWorkspace.shared.open(notes) }
-                    .buttonStyle(.link)
-                    .fixedSize()
+                // Not blue like other links: on glass that is hard to read over a blue wallpaper.
+                Button { NSWorkspace.shared.open(notes) } label: {
+                    HStack(spacing: 3) {
+                        Text("What's New")
+                        Image(systemName: "arrow.up.right").imageScale(.small)
+                    }
+                    .foregroundStyle(Color.primary)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .fixedSize()
             }
         case .working(let step, let fraction):
             text("Updating MagicPad")

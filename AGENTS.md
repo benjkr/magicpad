@@ -25,7 +25,7 @@ volume, press there to play or pause. `README.md` says what it does for users. T
 | `Sources/MagicPad/Trackpads.swift` | Fingers, from the private MultitouchSupport framework |
 | `Sources/MagicPad/TrackpadAreaWindow.swift`, `TrackpadScene.swift`, `Stage.swift` | The Trackpad Area window and Practice |
 | `Sources/MagicPad/Glass.swift`, `LiveBlur.swift` | Glass and blur |
-| `Sources/MagicPad/Updater.swift`, `UpdateBubble.swift` | Check for Updates |
+| `Sources/MagicPad/Updater.swift`, `UpdateBubble.swift`, `UpdateNotification.swift` | Check for Updates |
 
 - It has to build with Apple's command line tools alone, without Xcode, and run on macOS 13 or later. Put newer
   features behind `#if compiler(>=6.2)` and `#available(macOS 26.0, *)`.
@@ -57,10 +57,13 @@ ignores, so they exist only on that PC. Run them from that folder in Git Bash. T
 4. **Test updating**, if that changed: `bash updpack.sh`, then `python upd.py same`, `bad` and `good`. This uses local files. `good` takes
    about 2 minutes. Run `updpack.sh` again after `good`, because that replaces the test copy.
 
+5. **Test the "Updated" notification**, if that changed: `python notif.py allow` and `deny`.
+
 Good to know:
 
 - The Mac sometimes clicks a Finder window by itself, which ends Practice. That is not a bug in MagicPad. Close Finder's windows first.
 - Don't control other apps with `osascript`: it opens a permission question and waits forever. Click through `vnc.py` instead.
+- Quitting an app while macOS asks to allow its notifications counts as "no". The bubble then shows the message instead.
 - An update build takes 80 to 120 seconds there. Run it in the background, and don't stop it halfway.
 
 ## Film
@@ -69,6 +72,7 @@ Good to know:
 |---|---|
 | `python film.py glass dark "Big Sur.madesktop"` | The window, Practice and a slide (about 20 seconds) |
 | `python filmupd.py` | A complete update from GitHub, uncut (about 2.5 minutes). Needs an older release built in `~/v020` on the Mac. |
+| `bash updpack.sh X.Y.Z name`, then `python filmupd.py local name` | The same for a version that isn't released yet, from local files. With a new name, macOS asks to allow notifications, like on a new Mac. |
 
 - Films and stills land in `build/livetest/p`. Copy the good ones to `build/proof/<feature>`.
 - For something new, write a script like `filmupd.py`: `vnc.py` has `record`, `stop`, `glide`, `click`, `key` and `still`.

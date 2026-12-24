@@ -24,6 +24,7 @@ final class Updater {
     private static let pendingKey = "installingVersion"
 
     private let bubble: UpdateBubble
+    private let notification = UpdateNotification()
     private var current: Version? {
         (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String).flatMap(Version.init)
     }
@@ -40,7 +41,12 @@ final class Updater {
         try? FileManager.default.removeItem(at: Self.folder)
         let pending = UserDefaults.standard.string(forKey: Self.pendingKey)
         UserDefaults.standard.removeObject(forKey: Self.pendingKey)
-        if let current, pending == current.description { bubble.show(.updated(current)) }
+        if let current, pending == current.description {
+            Task {
+                // Without permission for notifications, the bubble says it.
+                if await !notification.show(current) { bubble.show(.updated(current)) }
+            }
+        }
     }
 
     /// Looks for a newer version, or brings back the bubble if that is already going on.
