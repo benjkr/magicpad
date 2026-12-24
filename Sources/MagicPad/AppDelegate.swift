@@ -142,13 +142,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func makeAreaWindow() -> TrackpadAreaWindow {
         let volume = PadItem(
-            area: tracker.area, standard: .standardVolume, symbols: ("speaker.fill", "speaker.wave.3.fill")
+            area: tracker.area, standard: .standardVolume, symbol: .system("speaker.wave.3.fill")
         ) { [weak self] area in
             self?.tracker.area = area
             self?.save(area, Self.areaKey)
         }
         let songs = PadItem(
-            area: tracker.songArea, standard: .standardSongs, symbols: ("backward.fill", "forward.fill")
+            area: tracker.songArea, standard: .standardSongs, symbol: .previousAndNext
         ) { [weak self] area in
             self?.tracker.songArea = area
             self?.save(area, Self.songAreaKey)

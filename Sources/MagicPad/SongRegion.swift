@@ -32,3 +32,32 @@ private struct SkipGlow: View {
         return LinearGradient(colors: [color.opacity(0), color], startPoint: start, endPoint: end)
     }
 }
+
+/// The symbol of the song area: next in front of previous, as one icon.
+struct PreviousAndNext: View {
+    let unit: CGFloat
+
+    var body: some View {
+        ZStack {
+            // Dimmed, so that the two don't blend together.
+            arrows("backward.fill").offset(x: -0.28 * unit, y: -0.28 * unit).opacity(0.7)
+            // Next, moved a little in every direction, cuts a gap that is equally wide everywhere.
+            ForEach(0..<16, id: \.self) { step in
+                let angle = Double(step) / 16 * 2 * .pi
+                next.offset(x: cos(angle) * 0.12 * unit, y: sin(angle) * 0.12 * unit)
+            }
+            .blendMode(.destinationOut)
+            next
+        }
+        // The offsets reach outside the frame, which would cut them off.
+        .padding(unit)
+        .compositingGroup()
+        .padding(-unit)
+    }
+
+    private var next: some View { arrows("forward.fill").offset(x: 0.28 * unit, y: 0.28 * unit) }
+
+    private func arrows(_ name: String) -> some View {
+        Image(systemName: name).resizable().scaledToFit().frame(width: 1.2 * unit)
+    }
+}

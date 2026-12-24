@@ -29,7 +29,7 @@ volume, press there to play or pause, or swipe under it to change songs. `README
 | `Sources/MagicPad/Trackpads.swift` | Fingers, from the private MultitouchSupport framework |
 | `Sources/MagicPad/TrackpadAreaWindow.swift`, `TrackpadScene.swift`, `Stage.swift` | The Trackpad Areas window, and what its Try button starts. The code and this file call that Practice. |
 | `Sources/MagicPad/Plate.swift` | How an area looks: a plate of glass on top of the trackpad |
-| `Sources/MagicPad/VolumeRegion.swift`, `SongRegion.swift` | What lights up in the volume area and the song area |
+| `Sources/MagicPad/VolumeRegion.swift`, `SongRegion.swift` | What lights up in the volume area and the song area, and the song area's symbol |
 | `Sources/MagicPad/PadCanvas.swift` | Moving and resizing what lies on the trackpad. More than the volume and song areas will come, so keep it independent of them. |
 | `Sources/MagicPad/Glass.swift`, `LiveBlur.swift` | Glass and blur |
 | `Sources/MagicPad/Updater.swift`, `UpdateBubble.swift`, `UpdateNotification.swift` | Check for Updates |
@@ -95,6 +95,7 @@ Good to know:
 | `python filmarea.py dark` (or `light`) | Moving and resizing the volume area, Practice, a slide and Reset Areas (about 20 seconds) |
 | `python filmplay.py dark` (or `light`) | Tapping to pause and play, and a slide right after (about 20 seconds). `-zoom.mp4` also shows the popup enlarged, `-sheet.png` its steps. |
 | `python filmsongs.py dark` (or `light`) | From the menu: moving the song area, Practice, swiping both ways, and the song that plays before and after (about 40 seconds) |
+| `python filmnarrow.py dark` (or `light`) | Making both areas as narrow as they go, short swipes and a slide there (about 35 seconds). `narrow-sizes.png` shows the smallest areas in dark and light. |
 | `bash failpack.sh <project folder>`, then `python failtest.py film 1654,227` | An update that fails, and Copy for Agent. What it copied is in `p/prompt.txt`. |
 | `python filmupd.py` | A complete update from GitHub, uncut (about 30 seconds). Needs an older release built in `~/v020` on the Mac. |
 | `bash updpack.sh X.Y.Z name`, then `python filmupd.py local name` | The same for a version that isn't released yet, from local files. With a new name, macOS asks to allow notifications, like on a new Mac. |

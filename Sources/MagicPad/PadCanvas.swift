@@ -19,23 +19,29 @@ final class PadItem: Identifiable {
         var isCovered = false
     }
 
+    /// What is in the middle of its plate.
+    enum Symbol {
+        /// One of Apple's symbols, by name.
+        case system(String)
+        case previousAndNext
+    }
+
     /// Changes with every movement of the pointer, so only the window shows it.
     let look: Live<Look>
     /// Where it was last put down. The full screen shows this, so dragging doesn't redraw it too.
     let resting: Live<Look>
     let standard: PadArea
-    /// Names of the symbols at its two ends.
-    let symbols: (left: String, right: String)
+    let symbol: Symbol
     private let onChange: (PadArea) -> Void
 
     init(
-        area: PadArea, standard: PadArea, symbols: (left: String, right: String),
+        area: PadArea, standard: PadArea, symbol: Symbol,
         onChange: @escaping (PadArea) -> Void
     ) {
         look = Live(Look(area: area))
         resting = Live(Look(area: area))
         self.standard = standard
-        self.symbols = symbols
+        self.symbol = symbol
         self.onChange = onChange
     }
 
@@ -137,7 +143,7 @@ struct Grips: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        // On a small plate they are smaller, to stay clear of its symbols and round corners.
+        // On a small plate they are smaller, to stay clear of its symbol and round corners.
         let plate = look.value.frame(in: size, scale: 1)
         let height = plate.height
         let width = min(36, plate.width * 0.16)

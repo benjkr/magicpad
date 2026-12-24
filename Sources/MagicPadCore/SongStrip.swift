@@ -13,8 +13,9 @@ public struct SongStrip {
         case ended
     }
 
-    /// How far the finger has to go, as a part of the trackpad's width.
-    static let swipeDistance = 0.1
+    /// How far the finger has to go, as a part of the trackpad's width. In a narrow area, a third of its
+    /// width is enough.
+    private var swipeDistance: Double { min(0.1, (area.right - area.left) / 3) }
 
     /// Where a swipe has to start.
     public var area = PadArea.standardSongs
@@ -50,7 +51,7 @@ public struct SongStrip {
         // One swipe skips one song, however long it is. It counts right away, without waiting for the
         // finger to lift.
         let distance = touch.x - start.x
-        guard skip == nil, abs(distance) >= Self.swipeDistance, abs(distance) > abs(touch.y - start.y)
+        guard skip == nil, abs(distance) >= swipeDistance, abs(distance) > abs(touch.y - start.y)
         else { return nil }
         let skip = distance > 0 ? Skip.next : .previous
         grip?.skip = skip
