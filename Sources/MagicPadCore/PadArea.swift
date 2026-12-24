@@ -17,7 +17,7 @@ public struct PadArea: Equatable, Sendable {
     /// Where the song area is until the user moves it: right under the volume area, where the same finger
     /// reaches it, and away from a palm or thumb that rests on the lower half.
     public static let standardSongs = PadArea(left: 0, right: 1, bottom: 0.50, top: 0.75)
-    static let minWidth = 0.3
+    static let minWidth = 0.2
     static let minHeight = 0.08
 
     public private(set) var left: Double

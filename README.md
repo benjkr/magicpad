@@ -11,7 +11,7 @@ whatever is playing: the volume bar in the popup folds up into a play or pause s
 just did. Without the key, the trackpad works as usual.
 
 To change songs, hold right Option and swipe in the area right under that: from left to right for the next song,
-from right to left for the previous one. Each swipe skips one song. Many music apps first go back to the start of
+from right to left for the previous one. Each swipe skips one song. If you make the area narrow, a shorter swipe is enough. Many music apps first go back to the start of
 the current song, like with the key on the keyboard.
 
 By default the volume moves with your finger from wherever it is now. With **Jump to Finger Position**

@@ -55,7 +55,7 @@ struct WindowView: View {
                 TrackpadPicture(
                     model: model, volume: model.volume.look, songs: model.songs.look, size: layout.smallPad, scale: 1)
                 ForEach(model.items) { item in
-                    PlateSymbols(
+                    PlateSymbol(
                         item: item, look: item.look, size: layout.smallPad, scale: 1, isWhite: colorScheme == .dark)
                     Grips(look: item.look, size: layout.smallPad)
                 }
@@ -122,10 +122,10 @@ extension Stage {
         for isWhite in [false, true] {
             add(At(model) { layout in (layout.bigPadCenter, ZStack {
                 ForEach(model.items) { item in
-                    PlateSymbols(item: item, look: item.resting, size: layout.bigPad, scale: layout.scale, isWhite: isWhite)
+                    PlateSymbol(item: item, look: item.resting, size: layout.bigPad, scale: layout.scale, isWhite: isWhite)
                 }
             }) }) {
-                pad(isWhite == PlateSymbols.isWhiteInWindow ? 1 : 0, isWhite ? 1 : 0)
+                pad(isWhite == PlateSymbol.isWhiteInWindow ? 1 : 0, isWhite ? 1 : 0)
             }
         }
         add(At(model) { layout in (layout.inWindow(y: Size.smallPadY), ZStack {

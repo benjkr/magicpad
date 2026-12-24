@@ -45,9 +45,9 @@ private struct PlateGlass<Fill: View>: View {
     }
 }
 
-/// The symbols at both ends of a plate. Not part of it, because in light mode they are dark in the
+/// The symbol in the middle of a plate. Not part of it, because in light mode it is dark in the
 /// window but white on the dimmed screen, and the stage fades between the two.
-struct PlateSymbols: View {
+struct PlateSymbol: View {
     let item: PadItem
     @ObservedObject var look: Live<PadItem.Look>
     let size: CGSize
@@ -55,20 +55,24 @@ struct PlateSymbols: View {
     let isWhite: Bool
 
     var body: some View {
-        HStack {
-            Image(systemName: item.symbols.left)
-            Spacer()
-            Image(systemName: item.symbols.right)
-        }
-        .font(.system(size: 15 * scale, weight: .medium))
-        .foregroundStyle(isWhite ? Color.white : .black.opacity(0.75))
-        // Clear glass can have anything behind it.
-        .shadow(color: .black.opacity(isWhite ? 0.45 : 0), radius: 2 * scale)
-        .padding(.horizontal, 24 * scale)
-        .placed(look.value, in: size, scale: scale)
+        // On a low plate it is smaller, to stay clear of the grips.
+        let height = min(20 * scale, look.value.frame(in: size, scale: scale).height * 0.5)
+        symbol(height: height)
+            .foregroundStyle(isWhite ? Color.white : .black.opacity(0.75))
+            // Clear glass can have anything behind it.
+            .shadow(color: .black.opacity(isWhite ? 0.45 : 0), radius: 2 * scale)
+            .placed(look.value, in: size, scale: scale)
     }
 
-    /// Whether they are white in the window. In full screen they always are.
+    @ViewBuilder private func symbol(height: CGFloat) -> some View {
+        switch item.symbol {
+        case .system(let name): Image(systemName: name).font(.system(size: height, weight: .medium))
+        // Two rows need a little more room between the grips of a low plate.
+        case .previousAndNext: PreviousAndNext(unit: height < 14 * scale ? height * 0.88 : height)
+        }
+    }
+
+    /// Whether it is white in the window. In full screen it always is.
     static var isWhiteInWindow: Bool {
         NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
     }

@@ -46,6 +46,17 @@ final class SongStripTests: XCTestCase {
         XCTAssertEqual(frame([]), .ended)
     }
 
+    func testANarrowAreaNeedsAShorterSwipe() {
+        XCTAssertEqual(swipe(from: 0.5, to: 0.57), [])
+        frame([])
+        strip.area = PadArea(left: 0.5, right: 0.5 + PadArea.minWidth, bottom: 0.5, top: 0.75)
+        XCTAssertEqual(swipe(from: 0.55, to: 0.62), [.next])
+        frame([])
+        XCTAssertEqual(swipe(from: 0.62, to: 0.55), [.previous])
+        frame([])
+        XCTAssertEqual(swipe(from: 0.55, to: 0.6), [])
+    }
+
     func testMovingUpOrDownDoesNothing() {
         XCTAssertEqual(swipe(from: 0.4, to: 0.55, y: 0.7, endY: 0.3), [])
     }
