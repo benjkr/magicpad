@@ -44,6 +44,7 @@ struct SceneLayout {
 
 struct WindowView: View {
     @ObservedObject var model: TrackpadModel
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let layout = SceneLayout(model: model)
@@ -52,6 +53,7 @@ struct WindowView: View {
             WindowGlass()
             ZStack {
                 TrackpadPicture(model: model, size: layout.smallPad, scale: 1)
+                VolumeSymbols(model: model, size: layout.smallPad, scale: 1, isWhite: colorScheme == .dark)
                 Handles(model: model, size: layout.smallPad)
             }
             .position(x: size.width / 2, y: SceneLayout.smallPadY)
@@ -108,6 +110,11 @@ extension Stage {
             .clipShape(TrackpadPicture.shape(scale: $0.scale))
             .frame(width: $0.bigPad.width, height: $0.bigPad.height)) }) { pad(0, 1) }
         add(At(model) { ($0.bigPadCenter, TrackpadPicture(model: model, size: $0.bigPad, scale: $0.scale)) }) { pad(1, 1) }
+        for isWhite in [false, true] {
+            add(At(model) { ($0.bigPadCenter, VolumeSymbols(model: model, size: $0.bigPad, scale: $0.scale, isWhite: isWhite)) }) {
+                pad(isWhite == VolumeSymbols.isWhiteInWindow ? 1 : 0, isWhite ? 1 : 0)
+            }
+        }
         add(At(model) { ($0.inWindow(y: Size.smallPadY), Handles(model: model, size: $0.smallPad)) }, fade: .quick) {
             let layout = layout()
             let center = layout.inWindow(y: Size.smallPadY)
@@ -250,47 +257,8 @@ private struct TrackpadPicture: View {
             .glass(in: shape)
             .overlay(DotGrid(scale: scale).clipShape(shape))
             .overlay(GlassRim(shape: shape))
-            .overlay(volumeArea.clipShape(shape))
+            .overlay(VolumeRegion(model: model, size: size, scale: scale))
             .frame(width: size.width, height: size.height)
-    }
-
-    private var volumeArea: some View {
-        let area = model.area.rect(in: size)
-        return ZStack(alignment: .leading) {
-            Rectangle().fill(Color.accentColor.opacity(0.28))
-            LevelFill(level: model.level, width: area.width)
-            HStack {
-                Image(systemName: "speaker.fill")
-                Spacer()
-                Image(systemName: "speaker.wave.3.fill")
-            }
-            .font(.system(size: 15 * scale))
-            // Clear glass can have anything behind it.
-            .foregroundStyle(.white)
-            .shadow(color: .black.opacity(0.4), radius: 2)
-            .padding(.horizontal, 20 * scale)
-        }
-        .frame(width: area.width, height: area.height)
-        .overlay(Rectangle().strokeBorder(Color.accentColor.opacity(0.7), lineWidth: 1))
-        .offset(x: area.minX)
-        .frame(width: size.width, height: size.height, alignment: .topLeading)
-        .allowsHitTesting(false)
-    }
-}
-
-/// How much of the volume area is filled during a slide.
-private struct LevelFill: View {
-    @ObservedObject var level: Live<Double?>
-    let width: CGFloat
-
-    var body: some View {
-        if let level = level.value {
-            Rectangle()
-                .fill(LinearGradient(
-                    colors: [Color.accentColor.opacity(0.65), Color.accentColor],
-                    startPoint: .leading, endPoint: .trailing))
-                .frame(width: width * level)
-        }
     }
 }
 
@@ -299,26 +267,26 @@ private struct Handles: View {
     @ObservedObject var model: TrackpadModel
     let size: CGSize
 
+    /// How far from the edge it was grabbed, so that the edge doesn't jump to the pointer.
+    @State private var grabbedAt: CGFloat?
+
     private static let space = "trackpad"
 
     var body: some View {
-        let area = model.area.rect(in: size)
+        let plate = VolumeRegion.frame(of: model.area, in: size, scale: 1)
         ZStack(alignment: .topLeading) {
-            handle(.left, at: CGPoint(x: area.minX, y: area.midY))
-            handle(.right, at: CGPoint(x: area.maxX, y: area.midY))
-            handle(.bottom, at: CGPoint(x: area.midX, y: area.maxY))
+            handle(.left, of: plate, at: CGPoint(x: plate.minX + 8, y: plate.midY))
+            handle(.right, of: plate, at: CGPoint(x: plate.maxX - 8, y: plate.midY))
+            handle(.bottom, of: plate, at: CGPoint(
+                x: plate.midX, y: plate.maxY - RegionGrip.bottomInset(plateHeight: plate.height)))
         }
         .frame(width: size.width, height: size.height)
         .coordinateSpace(name: Self.space)
     }
 
-    private func handle(_ edge: VolumeArea.Edge, at point: CGPoint) -> some View {
+    private func handle(_ edge: VolumeArea.Edge, of plate: CGRect, at point: CGPoint) -> some View {
         let isBottom = edge == .bottom
-        return Capsule()
-            .fill(Color.accentColor)
-            .frame(width: isBottom ? 44 : 10, height: isBottom ? 10 : 30)
-            .overlay(GlassRim(shape: Capsule()))
-            .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
+        return RegionGrip(isBottom: isBottom, plateHeight: plate.height)
             // Larger than it looks, so it is easy to grab.
             .frame(width: isBottom ? 80 : 24, height: isBottom ? 24 : 44)
             .contentShape(Rectangle())
@@ -329,16 +297,21 @@ private struct Handles: View {
             .gesture(
                 DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
                     .onChanged { drag in
-                        let position = isBottom
-                            ? 1 - drag.location.y / size.height : drag.location.x / size.width
-                        model.area.move(edge, to: Double(position))
+                        let area = model.area.rect(in: size)
+                        let current = isBottom ? area.maxY : edge == .left ? area.minX : area.maxX
+                        let pointer = isBottom ? drag.location.y : drag.location.x
+                        let grabbedAt = grabbedAt ?? pointer - current
+                        self.grabbedAt = grabbedAt
+                        let position = (pointer - grabbedAt) / (isBottom ? size.height : size.width)
+                        model.area.move(edge, to: Double(isBottom ? 1 - position : position))
                     }
+                    .onEnded { _ in grabbedAt = nil }
             )
             .position(point)
     }
 }
 
-private extension VolumeArea {
+extension VolumeArea {
     /// The area in a picture of the trackpad, where y runs down from the top.
     func rect(in size: CGSize) -> CGRect {
         CGRect(
