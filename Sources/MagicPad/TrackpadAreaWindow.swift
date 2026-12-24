@@ -288,9 +288,9 @@ final class TrackpadModel: ObservableObject {
             return ("Touch the Trackpad", "Your fingers show up here.")
         }
         switch inside {
-        case 0: return ("Move Into the Colored Area", "The dot in the middle of your finger has to be inside it.")
+        case 0: return ("Move Into the Volume Area", "The dot in the middle of your finger has to be inside it.")
         case 1: return ("Hold Right Option and Slide", "Or press once to play or pause.")
-        default: return ("Use One Finger", "Slides start with a single finger in the colored area.")
+        default: return ("Use One Finger", "Slides start with a single finger in the volume area.")
         }
     }
 }

@@ -12,8 +12,8 @@ By default the volume moves with your finger from wherever it is now. With **Jum
 turned on in the menu, the edge acts as a fixed scale: far left is 0% and far right is 100%.
 
 To see or change where the area is, choose **Trackpad Area…** in the menu. The window shows your trackpad with
-the volume area colored. Drag the area's left, right or bottom edge to resize it. The full width of the area
-always covers the whole volume range. Changes apply immediately and are remembered.
+the volume area as a plate of glass on top. Drag the area's left, right or bottom edge to resize it. The full
+width of the area always covers the whole volume range. Changes apply immediately and are remembered.
 
 Click **Practice** in that window to fill the screen and see your fingers live. The pointer hides and stays put
 until you press **Esc** or switch to another app. Right Option still works as usual meanwhile.

@@ -26,6 +26,7 @@ volume, press there to play or pause. `README.md` says what it does for users. T
 | `Sources/MagicPad/AppDelegate.swift` | Starts everything, the menu, shows what `SlideTracker` reports |
 | `Sources/MagicPad/Trackpads.swift` | Fingers, from the private MultitouchSupport framework |
 | `Sources/MagicPad/TrackpadAreaWindow.swift`, `TrackpadScene.swift`, `Stage.swift` | The Trackpad Area window and Practice |
+| `Sources/MagicPad/VolumeRegion.swift` | The volume area: a plate of glass on top of the trackpad, and its grips |
 | `Sources/MagicPad/Glass.swift`, `LiveBlur.swift` | Glass and blur |
 | `Sources/MagicPad/Updater.swift`, `UpdateBubble.swift`, `UpdateNotification.swift` | Check for Updates |
 
@@ -80,6 +81,7 @@ Good to know:
 | Command | Films |
 |---|---|
 | `python film.py glass dark "Big Sur.madesktop"` | The window, Practice and a slide (about 20 seconds) |
+| `python filmarea.py dark` (or `light`) | Resizing the volume area, Practice, a slide and Reset Area (about 20 seconds) |
 | `python filmupd.py` | A complete update from GitHub, uncut (about 30 seconds). Needs an older release built in `~/v020` on the Mac. |
 | `bash updpack.sh X.Y.Z name`, then `python filmupd.py local name` | The same for a version that isn't released yet, from local files. With a new name, macOS asks to allow notifications, like on a new Mac. |
 
