@@ -37,7 +37,7 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 | `Sources/MagicPad/ControlRegion.swift`, `ControlSymbols.swift` | What lights up in a control for each gesture, and the symbols |
 | `Sources/MagicPad/ControlFace.swift` | What is on the plate and shows how to use it: a knob on a slider, cards to swipe through, or a key to press. The knob shows the real level, which `ControlsWindow` asks for once a second while it is open. |
 | `Sources/MagicPad/ControlMover.swift`, `ControlItem.swift`, `PadCanvas.swift` | Moving and resizing controls, dragging them on and off, and flying back to their tile |
-| `Sources/MagicPad/Arsenal.swift` | The shelf with the controls that can be added, which works like the Dock |
+| `Sources/MagicPad/Arsenal.swift` | The panel with all controls, next to the trackpad. What is on the trackpad leaves its place there empty. |
 | `Sources/MagicPad/Glass.swift`, `LiveBlur.swift` | Glass and blur |
 | `Sources/MagicPad/Updater.swift`, `UpdateBubble.swift`, `UpdateNotification.swift` | Check for Updates |
 | `Sources/MagicPad/SystemInfo.swift` | What Copy for Agent says about the Mac when an update fails |
@@ -47,7 +47,7 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 - Never use `@State`. In the tools for macOS 27 it is a macro whose plugin only comes with Xcode, so users can't build the update.
   0.2.5 had this mistake. Keep such values in `TrackpadModel`. Be just as careful with any other `@` or `#` that isn't used here yet.
 - A new control needs a case in `ControlKind` (its raw value is saved, so never change it), a symbol in `ControlSymbols.swift`, a line in
-  `ControlActions.swift`, and room on the shelf: with all of them, it is as wide as the window. A new gesture needs a type like `SwipeGesture`, a case in `GestureKind`,
+  `ControlActions.swift`, and room in the arsenal, whose height is fixed in `WindowLayout`. Under a button there is room for two short lines. A new gesture needs a type like `SwipeGesture`, a case in `GestureKind`,
   and what the compiler then asks for: something that lights up and something in `ControlFace.swift`.
 - The arsenal is drawn twice, in the window and in the full screen that grows out of it. So it has no state of its own, only what is in `TrackpadModel`.
 - Nothing may ask for a permission. Private frameworks are fine, if a missing function only turns off its control.
@@ -86,7 +86,7 @@ ignores, so they exist only on that PC. Run them from that folder in Git Bash. T
    some, put their names first: `python fast2.py arsenal keep <project folder> <name>`. A script of your own starts with `Rig` in `rig.py`,
    which waits for its turn on the screen, points, drags, uses fingers and takes stills. `shelfedge.py` is an example. `anim.py` takes stills in the
    middle of the animations. For changed animations, `bash slow.sh <project folder>` builds a copy called `slow` whose animations take 6 times
-   as long, and `python pickup.py slow dark` takes stills of dragging a control out of the shelf, letting go and dragging it back.
+   as long, and `python pickup.py slow dark` takes stills of dragging a control out of the arsenal, letting go and dragging it back.
    Before a release, also run `bash tools27.sh <project folder>`: it builds as if with the tools for macOS 27, which the test Mac doesn't have.
 4. **Test updating**, if that changed: `PROJECT=<project folder> bash updpack.sh`, then `python upd.py same`, `bad` and `good`. This uses local files. `good` takes
    about 10 seconds. Run `updpack.sh` again after `good`, because that replaces the test copy.

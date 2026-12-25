@@ -18,7 +18,7 @@ Every control is used in one of three ways, and looks like it: a slider with a k
 | **Press** or tap for one thing | Play or Pause, Mute Sound, Mute Mic, Dark Mode, Keep Awake, Lock Screen, Display Off, Mission Control, Show Desktop, Screenshot |
 
 Volume and Songs are there from the start. Choose **Arrange Controls…** in the menu to change that. The window shows your
-trackpad with its controls as plates of glass on top, and all the others on a shelf below it, which works like the Dock:
+trackpad with its controls as plates of glass on top, and next to it a panel like Control Center with all there are:
 
 - Drag a control onto the trackpad to add it, or click it. Drag it off the trackpad to remove it.
 - Drag it anywhere on the trackpad, and drag its edges or corners to resize it. One you put down on another goes

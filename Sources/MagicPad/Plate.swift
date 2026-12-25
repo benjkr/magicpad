@@ -15,19 +15,20 @@ struct Plate<Fill: View>: View {
     var body: some View {
         // Apart from the glass itself, so that moving it doesn't draw it again.
         let frame = look.value.frame(in: size, scale: scale)
-        PlateGlass(side: min(frame.width, frame.height), scale: scale, fill: fill)
+        let radius = look.value.tile?.radius ?? 22
+        PlateGlass(
+            radius: min(radius * scale, min(frame.width, frame.height) / 2), scale: scale, fill: fill)
             .placed(look.value, in: size, scale: scale)
     }
 }
 
 private struct PlateGlass<Fill: View>: View {
-    /// The shorter one.
-    let side: CGFloat
+    let radius: CGFloat
     let scale: CGFloat
     let fill: () -> Fill
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: min(22 * scale, side / 2), style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         ZStack {
             CastShadow(shape: shape, opacity: 0.55, radius: 9 * scale, y: 7 * scale)
             CastShadow(shape: shape, opacity: 0.5, radius: 1.5 * scale, y: scale)
