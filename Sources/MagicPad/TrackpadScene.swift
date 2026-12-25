@@ -7,14 +7,14 @@ import SwiftUI
 
 /// Where everything is in the window, counted from its top left corner.
 enum WindowLayout {
-    static let window = CGSize(width: 900, height: 622)
+    static let window = CGSize(width: 952, height: 544)
     /// The trackpad is as large as fits in here, in the middle.
-    static let pad = CGRect(x: 170, y: 40, width: 560, height: 350)
+    static let pad = CGRect(x: 24, y: 52, width: 560, height: 350)
     /// The middle of the text, which is up to 480 points wide and 63 high.
-    static let label = CGPoint(x: 450, y: 432)
+    static let label = CGPoint(x: 304, y: 445)
     /// The middle of the Try and Reset buttons, which are 28 points high.
-    static let buttons = CGPoint(x: 450, y: 481)
-    static let arsenal = CGRect(x: 15, y: 550, width: 870, height: 57)
+    static let buttons = CGPoint(x: 304, y: 494)
+    static let arsenal = CGRect(x: 608, y: 16, width: 328, height: 512)
 }
 
 /// Where everything is on the screen.

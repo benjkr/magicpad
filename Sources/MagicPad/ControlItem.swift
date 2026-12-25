@@ -5,9 +5,11 @@ import SwiftUI
 /// A control in the window: where it is drawn, and what lights up in it.
 @MainActor
 final class ControlItem: Identifiable {
-    /// Something as large as a tile in the arsenal.
+    /// The size and shape of a tile in the arsenal.
     struct Tile: Equatable {
-        var side: CGFloat
+        var size: CGSize
+        /// How round its corners are.
+        var radius: CGFloat
         /// Where the pointer holds it.
         var grab = UnitPoint.center
     }
@@ -175,10 +177,10 @@ extension ControlItem.Look {
             width: rect.width + left + right, height: rect.height + top + bottom)
         guard let tile else { return frame }
         // The pointer stays where it is while the tile grows.
-        let side = tile.side * scale
+        let width = tile.size.width * scale, height = tile.size.height * scale
         return CGRect(
-            x: frame.minX + frame.width * grab.x - side * tile.grab.x,
-            y: frame.minY + frame.height * grab.y - side * tile.grab.y, width: side, height: side)
+            x: frame.minX + frame.width * grab.x - width * tile.grab.x,
+            y: frame.minY + frame.height * grab.y - height * tile.grab.y, width: width, height: height)
     }
 
     /// Where the pointer holds that frame.

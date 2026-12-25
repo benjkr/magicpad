@@ -92,6 +92,7 @@ final class ControlsWindow {
         print("pad \(center.x - pad.width / 2) \(center.y - pad.height / 2) \(pad.width) \(pad.height)")
         print("window \(model.windowOrigin.x) \(model.windowOrigin.y)")
         print("buttons \(buttons.x) \(buttons.y)")
+        print("size \(WindowLayout.window.width) \(WindowLayout.window.height)")
         #endif
     }
 
@@ -269,8 +270,6 @@ final class TrackpadModel: ObservableObject {
     let isCustom: Live<Bool>
     /// The control under the pointer, on the trackpad or in the arsenal.
     let pointed = Live<ControlKind?>(nil)
-    /// Where the pointer is on the shelf of the arsenal, from its left end.
-    let shelfPointer = Live<CGFloat?>(nil)
     private(set) lazy var mover = ControlMover(model: self)
     /// Called when a control was moved, resized, added or removed.
     var onChange: (([Control]) -> Void)?
@@ -387,7 +386,7 @@ final class TrackpadModel: ObservableObject {
             }
             if let kind = pointed.value {
                 let axis = axis(of: kind)
-                // The shelf already says its name.
+                // The arsenal already says its name.
                 return (!has(kind) ? kind.gesture.instruction(axis) : kind.title, kind.hint(axis))
             }
             return ("Your Controls", "Drag controls onto the trackpad, or off it to remove them.")

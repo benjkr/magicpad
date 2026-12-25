@@ -120,7 +120,7 @@ final class ControlMover {
             look.scale = 0.6
             return look
         }
-        let frame = tile.convert(tile.bounds, to: nil)
+        let frame = tile.convert(tile.shape.rest(in: tile.bounds.size), to: nil)
         let point = canvas.onTrackpad(NSPoint(x: frame.midX, y: frame.midY))
         look.pull = .zero
         look.tile = nil
@@ -129,7 +129,7 @@ final class ControlMover {
         look.pull = CGSize(
             width: point.x - plate.minX - plate.width * look.grab.x,
             height: point.y - plate.minY - plate.height * look.grab.y)
-        look.tile = ControlItem.Tile(side: min(frame.width, frame.height))
+        look.tile = ControlItem.Tile(size: frame.size, radius: tile.shape.radius)
         return look
     }
 
@@ -158,8 +158,6 @@ final class ControlMover {
         // Before it is shown, so that it starts out in the right place.
         move(to: point)
         model.add(item)
-        // The shelf hears nothing more about the pointer until the button is up again.
-        model.shelfPointer.set(nil)
         // Next time around, so that it starts as its tile.
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
@@ -205,7 +203,7 @@ final class ControlMover {
         gone.opacity = 0
         item.resting.set(gone)
         model.controlsChanged()
-        // Next time around, when the arsenal has made room for its tile again.
+        // Next time around, so that it starts from where it was let go.
         DispatchQueue.main.async { [self] in
             MainActor.assumeIsolated {
                 var look = asTile(item.look.value, of: item.kind)
@@ -241,19 +239,47 @@ final class ControlMover {
 struct TileHandle: NSViewRepresentable {
     let model: TrackpadModel
     let kind: ControlKind
+    let tile: TileShape
 
-    func makeNSView(context: Context) -> TileView { TileView(model: model, kind: kind) }
-    func updateNSView(_ view: TileView, context: Context) { view.kind = kind }
+    func makeNSView(context: Context) -> TileView { TileView(model: model, kind: kind, shape: tile) }
+    func updateNSView(_ view: TileView, context: Context) {
+        view.kind = kind
+        view.shape = tile
+    }
+}
+
+/// The tile at the top of a handle, whose name is below it.
+struct TileShape {
+    var size: CGSize
+    var radius: CGFloat
+    /// How much larger it is under the pointer.
+    var growth: CGFloat
+
+    /// Without the pointer on it, in the coordinates of the handle, which count from the bottom.
+    func rest(in handle: CGSize) -> CGRect {
+        CGRect(x: (handle.width - size.width) / 2, y: handle.height - size.height, width: size.width, height: size.height)
+    }
+
+    /// Where the pointer holds it, and how large it is then.
+    func held(at point: CGPoint, in handle: CGSize) -> ControlItem.Tile {
+        let rest = rest(in: handle)
+        return ControlItem.Tile(
+            size: CGSize(width: size.width * growth, height: size.height * growth), radius: radius * growth,
+            grab: UnitPoint(
+                x: 0.5 + (point.x - rest.midX) / rest.width / growth, y: 0.5 + (rest.midY - point.y) / rest.height / growth))
+    }
 }
 
 final class TileView: NSView {
     private let model: TrackpadModel
     var kind: ControlKind
+    var shape: TileShape
     private var monitor: Any?
 
-    init(model: TrackpadModel, kind: ControlKind) {
+    init(model: TrackpadModel, kind: ControlKind, shape: TileShape) {
         self.model = model
         self.kind = kind
+        self.shape = shape
         super.init(frame: .zero)
         model.mover.register(self)
         setAccessibilityElement(true)
@@ -274,10 +300,9 @@ final class TileView: NSView {
         guard !model.has(kind), monitor == nil, let canvas = model.mover.canvas else { return }
         let start = event.locationInWindow, kind = kind, mover = model.mover
         let isFirstClick = event.clickCount == 1
-        let inside = convert(start, from: nil)
-        let tile = Arsenal.tile(at: CGPoint(x: inside.x, y: bounds.height - inside.y), in: bounds.size)
+        let tile = shape.held(at: convert(start, from: nil), in: bounds.size)
         var isPickedUp = false
-        // Not through this view's own events, because the tile may disappear while its control is dragged.
+        // Not through this view's own events, because the pointer is over the trackpad by the end.
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDragged, .leftMouseUp]) { event in
             MainActor.assumeIsolated {
                 let point = event.locationInWindow
@@ -285,7 +310,7 @@ final class TileView: NSView {
                     self.monitor.map(NSEvent.removeMonitor)
                     self.monitor = nil
                     NSCursor.arrow.set()
-                    // The second click of a double click may already be on the next tile, if the shelf closed up.
+                    // A double click counts once, also where there is no room for the control.
                     if isPickedUp { mover.letGo() } else if isFirstClick { mover.add(kind) }
                     // Its control may be under the pointer by now.
                     if self.model.has(kind) { canvas.showCursor(at: point) }
@@ -318,7 +343,10 @@ final class TileView: NSView {
     override func cursorUpdate(with event: NSEvent) {
         if monitor == nil { (model.has(kind) ? NSCursor.arrow : .openHand).set() }
     }
-    override func mouseEntered(with event: NSEvent) { model.pointed.set(kind) }
+    override func mouseEntered(with event: NSEvent) {
+        // A place whose control is on the trackpad has nothing to pick up.
+        if !model.has(kind) { model.pointed.set(kind) }
+    }
     override func mouseExited(with event: NSEvent) {
         // Once its control is on the trackpad, that says whether the pointer is on it.
         if model.pointed.value == kind, !model.has(kind) { model.pointed.set(nil) }
