@@ -57,6 +57,7 @@ struct PlateSymbol: View {
     @ObservedObject var level: Live<Double?>
     @ObservedObject var latestLevel: Live<Double?>
     @ObservedObject var turns: Live<Int>
+    @ObservedObject var choice: Live<Choice?>
     @ObservedObject var isPressed: Live<Bool>
     let size: CGSize
     let scale: CGFloat
@@ -70,6 +71,7 @@ struct PlateSymbol: View {
         level = item.level
         latestLevel = item.latestLevel
         turns = item.turns
+        choice = item.choice
         isPressed = item.isPressed
         self.size = size
         self.scale = scale
@@ -81,7 +83,7 @@ struct PlateSymbol: View {
             kind: item.kind, axis: look.value.area.axis,
             size: look.value.frame(in: size, scale: scale).size, scale: scale, isWhite: isWhite,
             level: level.value ?? latestLevel.value, isSliding: level.value != nil,
-            turns: turns.value, isPressed: isPressed.value)
+            turns: turns.value, choice: choice.value, isPressed: isPressed.value)
             .placed(look.value, in: size, scale: scale)
     }
 

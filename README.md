@@ -10,11 +10,13 @@ Hold the **right Option** key and use a control with one finger. Without the key
 ## Controls
 
 Every control is used in one of three ways, and looks like it: a slider with a knob, cards to swipe through, or a key to press.
+Switch Apps is a slider in parts, one for each app.
 
 | | |
 |---|---|
 | **Slide** to change a level | Volume, Brightness, Keyboard Light, Microphone, Night Shift, Scrubber (the place in a song or video) |
-| **Swipe** for the next or previous one | Songs, Switch Apps, Sound Output |
+| **Slide** through your apps | Switch Apps |
+| **Swipe** for the next or previous one | Songs, Sound Output |
 | **Press** or tap for one thing | Play or Pause, Mute Sound, Mute Mic, Dark Mode, Keep Awake, Lock Screen, Display Off, Mission Control, Show Desktop, Screenshot |
 
 Volume and Songs are there from the start. Choose **Arrange Controls…** in the menu to change that. The window shows your
@@ -37,6 +39,9 @@ Good to know:
   fixed scale: one end is 0% and the other 100%. If you turn a low, wide slider upright, your finger can go on past its end.
 - Pressing the volume plays or pauses whatever is playing: the volume bar in the popup folds up into a play or pause symbol,
   depending on what you just did. A press also mutes on Microphone, and turns Night Shift on or off.
+- On Switch Apps, put your finger down anywhere and slide either way: a few millimeters bring back the app you used last, going on brings
+  up older ones, and turning around goes back. Lift your finger to stay in an app. A row of icons shows where you are, and the glass around the icon stretches with your finger. Apps without a window
+  are left out. All windows of an app come along, because macOS only lets apps with the Accessibility permission pick a single one.
 - Each swipe goes one further. If a control is narrow, a shorter swipe is enough. Many music apps first go back to the start of
   the current song, like with the key on the keyboard.
 - What your Mac doesn't have, like a light under the keys, says so when you use it.

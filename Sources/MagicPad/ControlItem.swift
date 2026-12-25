@@ -52,6 +52,8 @@ final class ControlItem: Identifiable {
     let skip = Live<Skip?>(nil)
     /// How many times it was swiped to the next one, less those to the previous one.
     let turns = Live(0)
+    /// Where the finger is in a row of things, or nil until it has gone far enough.
+    let choice = Live<Choice?>(nil)
     let isPressed = Live(false)
 
     init(_ control: Control, isPlaced: Bool = true) {
@@ -78,6 +80,7 @@ final class ControlItem: Identifiable {
         } else {
             skip.set(nil)
         }
+        if case .choose(let choice) = progress { self.choice.set(choice) } else { choice.set(nil) }
         isPressed.set(isTouched && progress == .press)
     }
 

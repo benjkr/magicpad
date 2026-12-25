@@ -31,7 +31,7 @@ public enum PadAxis: Equatable, Sendable {
 public enum ControlKind: String, CaseIterable, Sendable {
     // Slides
     case volume, brightness, keyboardLight, microphone, nightShift, position
-    // Swipes
+    // Swipes and choices
     case songs, apps, soundOutput
     // Buttons
     case playPause, mute, muteMicrophone, darkMode, keepAwake, lockScreen, displayOff, missionControl,
@@ -41,7 +41,8 @@ public enum ControlKind: String, CaseIterable, Sendable {
     public var gesture: GestureKind {
         switch self {
         case .volume, .brightness, .keyboardLight, .microphone, .nightShift, .position: return .slide
-        case .songs, .apps, .soundOutput: return .swipe
+        case .songs, .soundOutput: return .swipe
+        case .apps: return .choose
         default: return .press
         }
     }
@@ -50,7 +51,7 @@ public enum ControlKind: String, CaseIterable, Sendable {
     public var canPress: Bool {
         switch self {
         case .brightness, .keyboardLight: return false
-        default: return gesture != .swipe
+        default: return gesture == .slide || gesture == .press
         }
     }
 
@@ -90,7 +91,7 @@ public enum ControlKind: String, CaseIterable, Sendable {
         case .nightShift: return "\(more) is warmer. Press once to turn it on or off."
         case .position: return "\(more) is later in the song or video. Press once to play or pause."
         case .songs: return "\(more) for the next song, \(less) for the previous one."
-        case .apps: return "\(more) for the app you used before. Swipe on for more."
+        case .apps: return "Either way goes to the app you used last, and then to older ones."
         case .soundOutput: return "\(more) for the next speakers or headphones, \(less) for the previous ones."
         case .playPause: return "Plays or pauses whatever is playing."
         case .mute: return "Turns the sound off or back on."
@@ -108,7 +109,7 @@ public enum ControlKind: String, CaseIterable, Sendable {
     /// How large it is when it is new.
     var standardSize: PadArea.Size {
         switch gesture {
-        case .slide: return PadArea.Size(width: 0.5, height: 0.2)
+        case .slide, .choose: return PadArea.Size(width: 0.5, height: 0.2)
         case .swipe: return PadArea.Size(width: 0.4, height: 0.22)
         case .press: return PadArea.Size(width: 0.17, height: 0.24)
         }

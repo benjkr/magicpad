@@ -252,6 +252,8 @@ final class TrackpadModel: ObservableObject {
         case sliding(ControlKind, percent: Int?)
         /// Nil until it has skipped something.
         case swiping(ControlKind, Skip?)
+        /// Whether it has chosen something.
+        case choosing(ControlKind, Bool)
         case pressing(ControlKind)
     }
 
@@ -339,6 +341,7 @@ final class TrackpadModel: ObservableObject {
             switch slide.progress {
             case .slide(let level): return .sliding(slide.kind, percent: Int((level * 100).rounded()))
             case .swipe(let skip): return .swiping(slide.kind, skip)
+            case .choose(let choice): return .choosing(slide.kind, choice != nil)
             case .press: return .pressing(slide.kind)
             case nil: return .sliding(slide.kind, percent: nil)
             }
@@ -371,6 +374,9 @@ final class TrackpadModel: ObservableObject {
             return (skip == .next ? "Next Song" : "Previous Song", "Lift your finger to swipe again.")
         case .swiping(_, let skip?): return (skip == .next ? "Next" : "Previous", "Lift your finger to swipe again.")
         case .swiping(let kind, nil):
+            return (kind.gesture.instruction(axis(of: kind)), kind.hint(axis(of: kind)))
+        case .choosing(let kind, true): return (kind.title, "Lift your finger to stay there.")
+        case .choosing(let kind, false):
             return (kind.gesture.instruction(axis(of: kind)), kind.hint(axis(of: kind)))
         case .pressing(let kind): return (kind.title, "Lift your finger to do it.")
         default: break
@@ -412,7 +418,7 @@ private extension GestureKind {
 
     var verb: String {
         switch self {
-        case .slide: return "Slide"
+        case .slide, .choose: return "Slide"
         case .swipe: return "Swipe"
         case .press: return "Press"
         }

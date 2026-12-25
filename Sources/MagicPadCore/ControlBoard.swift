@@ -30,14 +30,17 @@ public struct ControlBoard {
     public var kind: ControlKind? { active?.control.kind }
     public var touchID: Int32? { active?.gesture.touchID }
     public var progress: GestureProgress? { active?.gesture.progress }
+    /// Only for controls that go through a row of things.
+    public var reach: Reach? { (active?.gesture as? ChooseGesture)?.reach }
 
     /// Whether a finger slides, rather than just touching.
     public var isMoving: Bool { active.map { !$0.gesture.canBeInterrupted } ?? false }
 
     /// Feed every trackpad frame through here. `time` is in seconds. `begin` is called right when a finger
-    /// takes hold of a control, and returns its level, which only matters if it has one.
+    /// takes hold of a control, and returns its level, if it has one. `count` says how many things there are to
+    /// choose from, or 0 while that isn't known yet. Then it is asked again.
     public mutating func update(
-        touches: [Touch], triggerHeld: Bool, time: Double, begin: (ControlKind) -> Double
+        touches: [Touch], triggerHeld: Bool, time: Double, begin: (ControlKind) -> Double, count: () -> Int = { 0 }
     ) -> Event? {
         let start = touchID.flatMap { downSince[$0] } ?? time
         downSince = Dictionary(touches.map { ($0.id, downSince[$0.id] ?? time) }, uniquingKeysWith: { $1 })
@@ -56,7 +59,7 @@ public struct ControlBoard {
             active = (control, gesture)
             return Event(kind, .began)
         }
-        var event = gesture.update(touches: touches, triggerHeld: triggerHeld, time: time) { 0 }
+        var event = gesture.update(touches: touches, triggerHeld: triggerHeld, time: time) { Double(count()) }
         active = gesture.touchID == nil ? nil : (control, gesture)
         if case .ended(wasTap: true) = event, !kind.canPress || time - start > Tap.limit { event = .ended(wasTap: false) }
         return event.map { Event(kind, $0) }

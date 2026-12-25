@@ -55,6 +55,7 @@ extension ControlKind {
         case .keyboardLight: return Readout(symbol: "keyboard", text: "No Keyboard Light")
         case .microphone: return Readout(symbol: "mic.slash.fill", text: "No Input Level")
         case .nightShift: return Readout(symbol: "sunset.fill", text: "No Night Shift")
+        case .apps: return Readout(symbol: "macwindow", text: "No Other Apps")
         case .position: return Readout(symbol: "play.slash.fill", text: "Nothing to Scrub")
         default: return Readout(symbol: "speaker.slash.fill", text: "No Volume Control")
         }

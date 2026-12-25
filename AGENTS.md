@@ -24,18 +24,19 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 | `Sources/MagicPadCore` | Logic without Apple frameworks: controls, gestures, areas, versions, build progress, the report about a failed update. Has unit tests. |
 | `Sources/MagicPadCore/Control.swift` | All controls there are, with their names and texts, and which gesture each one uses |
 | `Sources/MagicPadCore/ControlBoard.swift` | Which control a finger uses, if there are several |
-| `Sources/MagicPadCore/PadGesture.swift`, `SlideGesture.swift`, `SwipeGesture.swift`, `PressGesture.swift` | The gestures. Controls share them. |
+| `Sources/MagicPadCore/PadGesture.swift`, `SlideGesture.swift`, `ChooseGesture.swift`, `SwipeGesture.swift`, `PressGesture.swift` | The gestures. Controls share them. `ChooseGesture` goes through a row of things, like apps. |
 | `Sources/MagicPad/ControlActions.swift` | What each control changes on the Mac. The files it uses do the work, like `DisplayBrightness.swift` or `SystemActions.swift`. |
 | `Sources/MagicPad/LevelControl.swift` | What all sliders have in common: changing a level in the background |
 | `Sources/MagicPad/SlideTracker.swift` | Feeds fingers to `ControlBoard` and changes levels on the trackpad's thread, and reports to the main thread what to show |
 | `Sources/MagicPad/AppDelegate.swift` | Starts everything, the menu, shows what `SlideTracker` reports |
+| `Sources/MagicPad/AppSwitcher.swift`, `AppRow.swift` | Switch Apps: which apps there are and bringing them to the front, on the trackpad's thread and queues, and the popup with their icons. The popup draws its glass and icons while the finger rests, then only layers move. The glass around the chosen icon stretches with the finger (`Reach` says where that is). All icons stay in front of it: one that changed sides would flash. It is scaled, because a new size of Apple's glass takes milliseconds. For the same reason, every name above the row has its own piece of glass, drawn while the finger rests. |
 | `Sources/MagicPad/MediaControl.swift`, `PlaybackState.swift` | Play and pause, and whether something is playing: a script in `osascript` that stays open, because macOS only tells Apple's own programs |
 | `Sources/MagicPad/Overlay.swift` | The popup in the corner: a level, whose bar folds up into the play or pause symbol, skipped songs, and short messages |
 | `Sources/MagicPad/Trackpads.swift` | Fingers, from the private MultitouchSupport framework |
 | `Sources/MagicPad/ControlsWindow.swift`, `TrackpadScene.swift`, `Stage.swift` | The Controls window, and what its Try button starts. The code and this file call that Practice. |
 | `Sources/MagicPad/Plate.swift` | How a control looks: a plate of glass on top of the trackpad |
 | `Sources/MagicPad/ControlRegion.swift`, `ControlSymbols.swift` | What lights up in a control for each gesture, and the symbols |
-| `Sources/MagicPad/ControlFace.swift` | What is on the plate and shows how to use it: a knob on a slider, cards to swipe through, or a key to press. The knob shows the real level, which `ControlsWindow` asks for once a second while it is open. |
+| `Sources/MagicPad/ControlFace.swift` | What is on the plate and shows how to use it: a knob on a slider, one of the parts of a divided slider, cards to swipe through, or a key to press. The knob shows the real level, which `ControlsWindow` asks for once a second while it is open. |
 | `Sources/MagicPad/ControlMover.swift`, `ControlItem.swift`, `PadCanvas.swift` | Moving, resizing and turning controls, dragging them on and off, and flying back to their tile |
 | `Sources/MagicPad/Arsenal.swift` | The panel with all controls, next to the trackpad. What is on the trackpad leaves its place there empty. |
 | `Sources/MagicPad/Glass.swift`, `LiveBlur.swift` | Glass and blur |
@@ -51,9 +52,13 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
   and what the compiler then asks for: something that lights up and something in `ControlFace.swift`.
 - The arsenal is drawn twice, in the window and in the full screen that grows out of it. So it has no state of its own, only what is in `TrackpadModel`.
 - Nothing may ask for a permission. Private frameworks are fine, if a missing function only turns off its control.
+- macOS only lets apps with the Accessibility permission bring a single window of another app to the front. Without it,
+  `_SLPSSetFrontProcessWithOptions` with a window's number only brings its app to the front. So Switch Apps is about apps.
 - Responsiveness is the point of this app. The path from finger to volume never waits for the main thread. A call to
   the audio system can take longer than the time between two finger reports, so never make one on the main thread. If something falls
   behind, it skips to the latest state and never works through a queue of old ones.
+- `NSRunningApplication` looks like it knows its own number, name and kind, but asks another process for them. That takes milliseconds, and
+  hundreds of them while an app is starting. So `AppSwitcher.App` asks once, and never on the main thread or with the lock during a slide.
 - What changes with every finger movement goes in its own small `Live` object or directly into a layer, not in a `@Published` property of
   `TrackpadModel`: that redraws the whole scene. While an item on the trackpad is dragged, only its `look` changes. `resting`, which the full screen
   shows, follows when it is let go.
@@ -79,7 +84,7 @@ The PC has a virtual Mac ([WSM](https://github.com/mxhm11cr/WSM)). The test scri
 ignores, so they exist only on that PC. Run them from that folder in Git Bash. They need Python with Pillow, and ffmpeg.
 
 1. **Is the Mac on?** `./m.sh uptime` runs a command on it. If there is no answer, start `F:\WSM\bin\wsmd.exe` hidden and
-   wait for the Mac to start. After a restart of the Mac, run `bash helpers.sh` once: its `/tmp` is empty then.
+   wait for the Mac to start. If it doesn't within a minute, run `F:\WSM\bin\wsmlaunch.exe com.apple.finder`. After a restart of the Mac, run `bash helpers.sh` once: its `/tmp` is empty then.
 2. **Build** (about 10 seconds): `bash try.sh <name> <project folder>` builds `~/t/<name>` there: a dev build whose fingers come from a
    script instead of a trackpad. Its app id and `/tmp` files have the name in them, so sessions with different names don't disturb each other.
 3. **Test**: `python fast2.py <project folder> <name>` runs the live checks and the unit tests, one after another. All must pass. To run only
@@ -88,6 +93,8 @@ ignores, so they exist only on that PC. Run them from that folder in Git Bash. T
    middle of the animations. For changed animations, `bash slow.sh <project folder>` builds a copy called `slow` whose animations take 6 times
    as long, and `python pickup.py slow dark` takes stills of dragging a control out of the arsenal, letting go and dragging it back.
    Before a release, also run `bash tools27.sh <project folder>`: it builds as if with the tools for macOS 27, which the test Mac doesn't have.
+   For Switch Apps, `switchtest.py`, `switchedge.py` and `switchspace.py` check with real apps what ends up in front. `switchglass.py <name> dark` takes stills of the popup while the finger moves. `bash snapslow.sh <project folder>`, then `python snapslow.py snapslow dark`, takes them with the popup 8 times slower.
+   `switchperf.py build <project folder> <name>`, then `switchperf.py run <name> <other name>`, measures how long it takes, also compared with an older copy.
 4. **Test updating**, if that changed: `PROJECT=<project folder> bash updpack.sh`, then `python upd.py same`, `bad` and `good`. This uses local files. `good` takes
    about 10 seconds. Run `updpack.sh` again after `good`, because that replaces the test copy.
 
@@ -97,7 +104,8 @@ Good to know:
 
 - All sessions share that Mac, its screen and `build/livetest`. `rig.lock` in that folder says that the screen is in use. Never run two
   tests or films at once: both then give wrong results. In another worktree, work with a copy of the scripts, and check that nobody else uses the Mac.
-- The Mac sometimes clicks a Finder window by itself, which ends Practice. That is not a bug in MagicPad. Close Finder's windows first.
+- The Mac sometimes clicks a window by itself, which ends Practice or brings another app to the front. That is not a bug in MagicPad. Close
+  Finder's windows first, or run the test with `python nowsmd.py python <test>`, which pauses WSM's service meanwhile.
 - Don't control other apps with `osascript`: it opens a permission question and waits forever. Click through `vnc.py` instead.
 - Quitting an app while macOS asks to allow its notifications counts as "no". The bubble then shows the message instead.
 - An update build takes about 10 seconds there, and over a minute when the compiler's cache is empty. Don't stop it halfway.
@@ -109,6 +117,8 @@ Good to know:
 | `python film.py glass dark "Big Sur.madesktop"` | The window, Practice and a slide (about 20 seconds) |
 | `python filmcontrols.py <name> dark` (or `light`) | From the menu: adding controls, making one tall, dragging one off, Practice with a slide, a press and a swipe, and a press on the desktop (about a minute). It leaves Night Shift off. |
 | `python filmturn.py <name> dark` (or `light`) | The switch for the direction: turning a slider, the songs and a tall control, Practice, and a slide up on the desktop (about 40 seconds). `turntest.py <name>` tests it. |
+| `python nowsmd.py python filmswitch.py <name> dark` (or `light`) | Switch Apps: adding it, and on the desktop going through all apps, back and forth between two, and to the left (about 40 seconds) |
+| `python nowsmd.py python filmcompare.py take <name> dark`, for two copies, then `python filmcompare.py join <name> <title> <name> <title> dark` | The popup of Switch Apps in two versions next to each other, with the same finger (about 20 seconds). It says how long the recorder stalled. |
 | `python filmplay.py dark` (or `light`) | Tapping to pause and play, and a slide right after (about 20 seconds). `-zoom.mp4` also shows the popup enlarged, `-sheet.png` its steps. |
 | `bash failpack.sh <project folder>`, then `python failtest.py film 1654,227` | An update that fails, and Copy for Agent. What it copied is in `p/prompt.txt`. |
 | `python filmupd.py` | Only if the update panel or updating changed: a complete update from GitHub, uncut (about 30 seconds). Needs an older release built in `~/v020` on the Mac. |

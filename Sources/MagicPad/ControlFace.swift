@@ -3,7 +3,7 @@ import MagicPadCore
 import SwiftUI
 
 /// The symbol of a control on something that shows how to use it: the knob of a slider, the top one of a stack of cards to
-/// swipe through, or a key to press. As large as its plate.
+/// swipe through, one of the parts of a divided slider, or a key to press. As large as its plate.
 struct ControlFace: View {
     let kind: ControlKind
     let axis: PadAxis
@@ -17,6 +17,8 @@ struct ControlFace: View {
     let isSliding: Bool
     /// How many cards went to the right so far. Less than 0 is to the left.
     let turns: Int
+    /// Where a finger is in a row of things, or nil without one.
+    let choice: Choice?
     let isPressed: Bool
 
     private var gesture: GestureKind { kind.gesture }
@@ -32,6 +34,7 @@ struct ControlFace: View {
             switch gesture {
             case .slide: slider.animation(isSliding || isStill ? nil : .spring(response: 0.35, dampingFraction: 0.85), value: level)
             case .swipe: cards.animation(isStill ? nil : .spring(response: 0.45, dampingFraction: 0.78), value: turns)
+            case .choose: parts.animation(isStill ? nil : .spring(response: 0.25, dampingFraction: 0.8), value: choice)
             case .press: key
             }
         }
@@ -102,6 +105,44 @@ struct ControlFace: View {
     /// How much larger the knob is while a finger moves it.
     private static let held: CGFloat = 1.12
 
+    // MARK: Parts
+
+    /// A slider in as many parts as there are things to choose from. At rest it stands in the middle, because it goes both ways.
+    private var parts: some View {
+        let track = SliderTrack(isAcross: isAcross, length: length, side: side, scale: scale)
+        let count = choice?.count ?? 5, current = choice?.place ?? count / 2, part = length / CGFloat(count)
+        let place = track.place(ofPart: current, of: count)
+        let shape = RoundedRectangle(cornerRadius: track.knob * 0.27, style: .continuous)
+        return ZStack {
+            HStack(spacing: 0) {
+                ForEach(0..<count, id: \.self) { index in
+                    Capsule().fill(ink.opacity(index == current ? 0 : 0.4))
+                        .frame(width: part * 0.64, height: 5 * scale)
+                        .frame(width: part)
+                }
+            }
+            .frame(width: length)
+            .mask {
+                // Clear of the grips, and not under the knob, which is of glass.
+                Rectangle().frame(width: max(length - 26 * scale, 0))
+                    .overlay {
+                        shape.frame(width: track.knob + 5 * scale, height: track.knob + 5 * scale)
+                            .offset(x: place)
+                            .blendMode(.destinationOut)
+                    }
+                    .compositingGroup()
+            }
+            .rotationEffect(.degrees(isAcross ? 0 : -90))
+            ZStack {
+                Raised(shape: shape, scale: scale, isWhite: isWhite)
+                symbol(in: track.knob)
+            }
+            .frame(width: track.knob, height: track.knob)
+            .scaleEffect(choice == nil ? 1 : Self.held)
+            .offset(isAcross ? CGSize(width: place, height: 0) : CGSize(width: 0, height: -place))
+        }
+    }
+
     // MARK: Cards
 
     private var cards: some View {
@@ -150,6 +191,15 @@ struct SliderTrack {
 
     /// The middle of the knob, from the middle of the track.
     func place(of level: Double) -> CGFloat { (level * 2 - 1) * (reach - knob / 2) }
+
+    /// The same for a slider in parts. The knob stays inside at the ends, also when the parts are smaller than it is.
+    func place(ofPart part: Int, of count: Int) -> CGFloat {
+        let end = max(length / 2 - knob / 2 - 12 * scale, 0)
+        return min(max((CGFloat(part) + 0.5) / CGFloat(count) * length - length / 2, -end), end)
+    }
+
+    /// How much of it lights up around the knob.
+    func light(of count: Int) -> CGFloat { max(length / CGFloat(count), min(knob + 24 * scale, length)) }
 }
 
 /// Cards in a row that goes on forever: one in front, and two on each side behind it. With every turn, the next one comes

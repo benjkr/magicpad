@@ -16,8 +16,9 @@ struct Arsenal: View {
         VStack(alignment: .leading, spacing: 0) {
             title("Sliders")
             grid(.slide, columns: 2, height: 46, spacing: Self.gap)
+            grid(.choose, columns: 1, height: 46, spacing: 0).padding(.top, Self.gap)
             title("Swipes").padding(.top, 14)
-            grid(.swipe, columns: 3, height: 70, spacing: Self.gap)
+            grid(.swipe, columns: 2, height: 70, spacing: Self.gap)
             title("Buttons").padding(.top, 14)
             grid(.press, columns: 5, height: 75, spacing: 0)
         }
@@ -92,7 +93,7 @@ private struct ArsenalTile: View {
 
     private var tile: CGSize {
         switch kind.gesture {
-        case .slide: return CGSize(width: width, height: 46)
+        case .slide, .choose: return CGSize(width: width, height: 46)
         case .swipe: return CGSize(width: width, height: 50)
         case .press: return CGSize(width: 44, height: 44)
         }
@@ -115,7 +116,7 @@ private struct ArsenalTile: View {
             }
             .frame(width: tile.width, height: tile.height)
             .scaleEffect(isPointed ? Self.growth : 1)
-            if kind.gesture != .slide {
+            if kind.gesture == .swipe || kind.gesture == .press {
                 name(size: kind.gesture == .press ? 10 : 11)
                     .multilineTextAlignment(.center)
                     // The longest word is a little wider than its column.
@@ -157,7 +158,7 @@ private struct ArsenalTile: View {
     @ViewBuilder
     private var content: some View {
         switch kind.gesture {
-        case .slide:
+        case .slide, .choose:
             HStack(spacing: 7) {
                 ZStack {
                     Circle().fill(.white.opacity(isDark ? 0.2 : 0.9))
@@ -167,9 +168,15 @@ private struct ArsenalTile: View {
                 .frame(width: 36, height: 36)
                 VStack(alignment: .leading, spacing: 6) {
                     name(size: 11).lineLimit(1).fixedSize()
-                    Capsule().fill(ink.opacity(0.25))
-                        .overlay(alignment: .leading) { Capsule().fill(ink.opacity(0.85)).frame(width: 34) }
-                        .frame(height: 3)
+                    if kind.gesture == .slide {
+                        Capsule().fill(ink.opacity(0.25))
+                            .overlay(alignment: .leading) { Capsule().fill(ink.opacity(0.85)).frame(width: 34) }
+                            .frame(height: 3)
+                    } else {
+                        HStack(spacing: 4) {
+                            ForEach(0..<6, id: \.self) { Capsule().fill(ink.opacity($0 == 0 ? 0.85 : 0.25)).frame(height: 3) }
+                        }
+                    }
                 }
                 Spacer(minLength: 0)
             }
