@@ -31,6 +31,7 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 | `Sources/MagicPad/AppDelegate.swift` | Starts everything, the menu, shows what `SlideTracker` reports |
 | `Sources/MagicPad/MediaControl.swift`, `PlaybackState.swift` | Play and pause, and whether something is playing: a script in `osascript` that stays open, because macOS only tells Apple's own programs |
 | `Sources/MagicPad/Overlay.swift` | The popup in the corner: a level, whose bar folds up into the play or pause symbol, skipped songs, and short messages |
+| `Sources/MagicPad/OwnSpace.swift` | A space of its own above all others, so that the popup and what catches clicks are also there over apps in full screen |
 | `Sources/MagicPad/Trackpads.swift` | Fingers, from the private MultitouchSupport framework |
 | `Sources/MagicPad/ControlsWindow.swift`, `TrackpadScene.swift`, `Stage.swift` | The Controls window, and what its Try button starts. The code and this file call that Practice. |
 | `Sources/MagicPad/Plate.swift` | How a control looks: a plate of glass on top of the trackpad |
@@ -50,6 +51,8 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
   `ControlActions.swift`, and room in the arsenal, whose height is fixed in `WindowLayout`. Under a button there is room for two short lines. A new gesture needs a type like `SwipeGesture`, a case in `GestureKind`,
   and what the compiler then asks for: something that lights up and something in `ControlFace.swift`.
 - The arsenal is drawn twice, in the window and in the full screen that grows out of it. So it has no state of its own, only what is in `TrackpadModel`.
+- Show a panel that belongs in every space with `showInEverySpace()`. `.canJoinAllSpaces` alone isn't enough: on the user's Mac it left out
+  apps that were in full screen before MagicPad started. The test Mac doesn't do that, so `spaces.py` can't catch it there unless that option is taken out.
 - Don't rely on `NSPopover` closing itself (`.transient`): while another app is the active one, it misses clicks. `UpdateBubble` watches for clicks itself.
 - Nothing may ask for a permission. Private frameworks are fine, if a missing function only turns off its control.
 - Responsiveness is the point of this app. The path from finger to volume never waits for the main thread. A call to
@@ -94,6 +97,7 @@ ignores, so they exist only on that PC. Run them from that folder in Git Bash. T
 
 5. **Test the "Updated" notification**, if that changed: `python notif.py allow` and `deny`.
 6. **Test closing the update bubble**, if that changed: `python bubble.py message <name>` and `python bubble.py update <name>` (under a minute each).
+7. **Test the popup over apps in full screen**, if that changed: `python spaces.py <name> before high window` (about a minute). The parts are listed in the script.
 
 Good to know:
 
@@ -112,6 +116,7 @@ Good to know:
 | `python filmcontrols.py <name> dark` (or `light`) | From the menu: adding controls, making one tall, dragging one off, Practice with a slide, a press and a swipe, and a press on the desktop (about a minute). It leaves Night Shift off. |
 | `python filmturn.py <name> dark` (or `light`) | The switch for the direction: turning a slider, the songs and a tall control, Practice, and a slide up on the desktop (about 40 seconds). `turntest.py <name>` tests it. |
 | `python filmplay.py dark` (or `light`) | Tapping to pause and play, and a slide right after (about 20 seconds). `-zoom.mp4` also shows the popup enlarged, `-sheet.png` its steps. |
+| `python filmspaces.py <name> dark` (or `light`) | The popup on the desktop and in two apps that were in full screen before MagicPad started (about 25 seconds) |
 | `bash failpack.sh <project folder>`, then `python failtest.py film 1654,227` | An update that fails, and Copy for Agent. What it copied is in `p/prompt.txt`. |
 | `python bubble.py film <name>` | Every way to close the update bubble, and hiding the progress (about 45 seconds). Writes `p/bubble.mp4`. |
 | `python filmupd.py` | Only if the update panel or updating changed: a complete update from GitHub, uncut (about 30 seconds). Needs an older release built in `~/v020` on the Mac. |

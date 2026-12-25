@@ -28,14 +28,13 @@ final class PointerLock: NSObject {
         let view = ShieldView(frame: frame)
         view.onPress = { [weak self] in self?.onPress?() }
         shield.contentView = view
-        shield.level = .popUpMenu
         shield.isOpaque = false
         shield.backgroundColor = .clear
         shield.hasShadow = false
         shield.hidesOnDeactivate = false
         // Setting this explicitly makes a see-through window catch clicks.
         shield.ignoresMouseEvents = false
-        shield.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        shield.liesOverEverything()
     }
 
     func engage() {
@@ -47,7 +46,7 @@ final class PointerLock: NSObject {
         let pointer = NSEvent.mouseLocation
         shield.setFrameOrigin(NSPoint(
             x: pointer.x - Self.shieldSize / 2, y: pointer.y - Self.shieldSize / 2))
-        shield.orderFrontRegardless()
+        shield.showInEverySpace()
     }
 
     /// Puts the pointer back if it moved anyway.
