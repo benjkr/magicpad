@@ -84,7 +84,8 @@ ignores, so they exist only on that PC. Run them from that folder in Git Bash. T
 3. **Test**: `python fast2.py <project folder> <name>` runs the live checks and the unit tests, one after another. All must pass. To run only
    some, put their names first: `python fast2.py arsenal keep <project folder> <name>`. A script of your own starts with `Rig` in `rig.py`,
    which waits for its turn on the screen, points, drags, uses fingers and takes stills. `shelfedge.py` is an example. `anim.py` takes stills in the
-   middle of the animations.
+   middle of the animations. For changed animations, `bash slow.sh <project folder>` builds a copy called `slow` whose animations take 6 times
+   as long, and `python pickup.py slow dark` takes stills of dragging a control out of the shelf, letting go and dragging it back.
    Before a release, also run `bash tools27.sh <project folder>`: it builds as if with the tools for macOS 27, which the test Mac doesn't have.
 4. **Test updating**, if that changed: `PROJECT=<project folder> bash updpack.sh`, then `python upd.py same`, `bad` and `good`. This uses local files. `good` takes
    about 10 seconds. Run `updpack.sh` again after `good`, because that replaces the test copy.

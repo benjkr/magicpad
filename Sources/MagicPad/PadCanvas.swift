@@ -34,7 +34,7 @@ struct Grips: View {
             }
             .padding(.vertical, inset - min(4, height * 0.1) / 2)
         }
-        .opacity(pointed.value == kind || look.value.isLifted ? 1 : 0.3)
+        .opacity(look.value.tile != nil ? 0 : pointed.value == kind || look.value.isLifted ? 1 : 0.3)
         .animation(.easeOut(duration: 0.15), value: pointed.value == kind)
         .placed(look.value, in: size, scale: 1)
     }
@@ -94,7 +94,8 @@ final class CanvasView: NSView {
 
     /// What a press there takes hold of: an edge, a corner, or the whole control.
     private func target(at point: CGPoint) -> (item: ControlItem, edges: PadArea.Edges)? {
-        for item in model.items.reversed() where item.isPlaced {
+        // One that is still growing out of its tile isn't there yet.
+        for item in model.items.reversed() where item.isPlaced && item.look.value.tile == nil {
             let frame = item.look.value.frame(in: size, scale: 1)
             guard frame.insetBy(dx: -4, dy: -4).contains(point) else { continue }
             let left = point.x - frame.minX, right = frame.maxX - point.x
@@ -128,7 +129,7 @@ final class CanvasView: NSView {
         guard isDragging else { return }
         isDragging = false
         model.mover.letGo()
-        showCursor(event)
+        showCursor(at: event.locationInWindow)
     }
 
     // MARK: Pointer
@@ -141,17 +142,18 @@ final class CanvasView: NSView {
             owner: self))
     }
 
-    override func cursorUpdate(with event: NSEvent) { showCursor(event) }
-    override func mouseMoved(with event: NSEvent) { showCursor(event) }
+    override func cursorUpdate(with event: NSEvent) { showCursor(at: event.locationInWindow) }
+    override func mouseMoved(with event: NSEvent) { showCursor(at: event.locationInWindow) }
     override func mouseExited(with event: NSEvent) {
         guard !isDragging else { return }
         NSCursor.arrow.set()
         model.pointed.set(nil)
     }
 
-    private func showCursor(_ event: NSEvent) {
+    /// Shows what a press on this point in the window would take hold of.
+    func showCursor(at point: NSPoint) {
         guard !isDragging else { return }
-        let target = target(at: onTrackpad(event.locationInWindow))
+        let target = target(at: onTrackpad(point))
         (target.map { cursor(for: $0.edges) } ?? .arrow).set()
         model.pointed.set(target?.item.kind)
     }
