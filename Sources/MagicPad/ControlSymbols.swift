@@ -71,10 +71,22 @@ struct ControlSymbol: View {
         switch kind.symbol {
         case .system(let name):
             let (name, amount) = level.map(kind.symbol(level:)) ?? (name, 1)
-            Image(systemName: name, variableValue: amount).font(.system(size: height, weight: .medium))
+            Image(systemName: name, variableValue: amount).modifier(SymbolSize(height: height))
         case .previousAndNext: PreviousAndNext(unit: height)
         }
     }
+}
+
+/// Lets a symbol grow along with what it is on. A font by itself would jump to its new size.
+private struct SymbolSize: ViewModifier, Animatable {
+    var height: CGFloat
+
+    var animatableData: CGFloat {
+        get { height }
+        set { height = newValue }
+    }
+
+    func body(content: Content) -> some View { content.font(.system(size: height, weight: .medium)) }
 }
 
 /// The symbol of the song control: next in front of previous, as one icon.

@@ -262,6 +262,10 @@ private struct WindowButtons: View {
             if isCustom.value {
                 Button("Reset Controls") { model.mover.reset() }
                     .glassButton()
+                    // Once Try has made room for it.
+                    .transition(.asymmetric(
+                        insertion: .opacity.animation(.easeOut(duration: 0.2).delay(0.15)),
+                        removal: .opacity.animation(.easeOut(duration: 0.08))))
             }
         }
         .fixedSize()

@@ -110,37 +110,65 @@ final class ControlMover {
 
     func register(_ tile: TileView) { tiles.add(tile) }
 
-    /// The middle of the control's tile, and how much smaller than its plate that is. Without a tile, the
-    /// control disappears and appears where it is.
-    private func tile(of kind: ControlKind, for look: ControlItem.Look) -> (pull: CGSize, scale: CGFloat) {
+    /// Makes a control look like its tile, in the tile's place. Without a tile, the control disappears and appears
+    /// where it is.
+    private func asTile(_ look: ControlItem.Look, of kind: ControlKind) -> ControlItem.Look {
+        var look = look
         guard let canvas, let window = canvas.window,
             let tile = tiles.allObjects.first(where: { $0.kind == kind && $0.window === window })
-        else { return (look.pull, 0.6) }
+        else {
+            look.scale = 0.6
+            return look
+        }
         let frame = tile.convert(tile.bounds, to: nil)
         let point = canvas.onTrackpad(NSPoint(x: frame.midX, y: frame.midY))
-        var still = look
-        still.pull = .zero
-        let plate = still.frame(in: canvas.size, scale: 1)
-        // Next to the trackpad it was already drawn smaller.
-        let shown = look.size(of: plate)
-        let scale = min(frame.width / plate.width / shown, frame.height / plate.height / shown, 1)
-        // It is placed by the point where the pointer held it, but its middle belongs on the tile's middle.
-        let held = CGPoint(x: plate.minX + plate.width * look.grab.x, y: plate.minY + plate.height * look.grab.y)
-        let middle = CGPoint(
-            x: held.x + plate.width * (0.5 - look.grab.x) * shown * scale,
-            y: held.y + plate.height * (0.5 - look.grab.y) * shown * scale)
-        return (CGSize(width: point.x - middle.x, height: point.y - middle.y), scale)
+        look.pull = .zero
+        look.tile = nil
+        let plate = look.frame(in: canvas.size, scale: 1)
+        // The point where the pointer held it goes to the tile's middle.
+        look.pull = CGSize(
+            width: point.x - plate.minX - plate.width * look.grab.x,
+            height: point.y - plate.minY - plate.height * look.grab.y)
+        look.tile = ControlItem.Tile(side: min(frame.width, frame.height))
+        return look
     }
 
-    /// Adds a control that was picked up in the arsenal, hanging from the pointer.
-    fileprivate func pickUp(_ kind: ControlKind, at point: CGPoint) {
+    /// Adds a control that was picked up in the arsenal, hanging from the pointer. It grows out of `tile`.
+    fileprivate func pickUp(_ kind: ControlKind, at point: CGPoint, from tile: ControlItem.Tile) {
         guard let canvas, !model.has(kind) else { return }
-        let control = Control(kind, x: point.x / canvas.size.width, y: 1 - point.y / canvas.size.height)
+        let area = Control(kind, x: 0.5, y: 0.5).area
+        var loose = ControlItem.Look(area: area)
+        loose.isOff = true
+        let plate = loose.frame(in: canvas.size, scale: 1), shown = loose.size(of: plate), window = canvas.windowArea
+        // The pointer holds it in the middle, or where all of it is inside the window.
+        let hold = { (grab: CGFloat, point: CGFloat, length: CGFloat, low: CGFloat, high: CGFloat) in
+            max(min(grab, (point - low) / length, 1), (point + length - high) / length, 0)
+        }
+        let grab = UnitPoint(
+            x: hold(0.5, point.x, plate.width * shown, window.minX, window.maxX),
+            y: hold(0.5, point.y, plate.height * shown, window.minY, window.maxY))
+        let control = Control(
+            kind, x: point.x / canvas.size.width - (grab.x - 0.5) * (area.right - area.left),
+            y: 1 - point.y / canvas.size.height + (grab.y - 0.5) * (area.top - area.bottom))
         let item = ControlItem(control, isPlaced: false)
-        hold = Hold(item: item, edges: .all, start: point, grab: .center, isNew: true, isOff: true)
-        // Before it is shown, so that it starts out small.
+        self.hold = Hold(item: item, edges: .all, start: point, grab: grab, isNew: true, isOff: true)
+        var look = item.look.value
+        look.tile = tile
+        item.look.set(look)
+        // Before it is shown, so that it starts out in the right place.
         move(to: point)
         model.add(item)
+        // The shelf hears nothing more about the pointer until the button is up again.
+        model.shelfPointer.set(nil)
+        // Next time around, so that it starts as its tile.
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                guard !item.isLeaving else { return }
+                var look = item.look.value
+                look.tile = nil
+                ControlItem.animate(Self.flight) { item.look.set(look) }
+            }
+        }
     }
 
     /// For a click on a tile: puts the control where there is room for it.
@@ -155,10 +183,8 @@ final class ControlMover {
 
     private func add(_ control: Control) {
         let item = ControlItem(control)
-        var look = item.look.value
         // It starts out as its tile.
-        (look.pull, look.scale) = tile(of: control.kind, for: look)
-        item.look.set(look)
+        item.look.set(asTile(item.look.value, of: control.kind))
         model.add(item)
         model.controlsChanged()
         // Next time around, so that it starts from its tile.
@@ -182,11 +208,7 @@ final class ControlMover {
         // Next time around, when the arsenal has made room for its tile again.
         DispatchQueue.main.async { [self] in
             MainActor.assumeIsolated {
-                var look = item.look.value
-                // Still as small as it was, or else it would grow first.
-                let tile = tile(of: item.kind, for: look)
-                look.pull = tile.pull
-                look.scale = tile.scale
+                var look = asTile(item.look.value, of: item.kind)
                 look.opacity = 0
                 ControlItem.animate(Self.flight) { item.look.set(look) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.flightTime) { [weak model] in
@@ -252,6 +274,8 @@ final class TileView: NSView {
         guard !model.has(kind), monitor == nil, let canvas = model.mover.canvas else { return }
         let start = event.locationInWindow, kind = kind, mover = model.mover
         let isFirstClick = event.clickCount == 1
+        let inside = convert(start, from: nil)
+        let tile = Arsenal.tile(at: CGPoint(x: inside.x, y: bounds.height - inside.y), in: bounds.size)
         var isPickedUp = false
         // Not through this view's own events, because the tile may disappear while its control is dragged.
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDragged, .leftMouseUp]) { event in
@@ -263,12 +287,14 @@ final class TileView: NSView {
                     NSCursor.arrow.set()
                     // The second click of a double click may already be on the next tile, if the shelf closed up.
                     if isPickedUp { mover.letGo() } else if isFirstClick { mover.add(kind) }
+                    // Its control may be under the pointer by now.
+                    if self.model.has(kind) { canvas.showCursor(at: point) }
                 } else if isPickedUp {
                     mover.move(to: canvas.onTrackpad(point))
                 } else if hypot(point.x - start.x, point.y - start.y) > 3 {
                     isPickedUp = true
                     NSCursor.closedHand.set()
-                    mover.pickUp(kind, at: canvas.onTrackpad(point))
+                    mover.pickUp(kind, at: canvas.onTrackpad(point), from: tile)
                 }
             }
             return event
@@ -294,7 +320,8 @@ final class TileView: NSView {
     }
     override func mouseEntered(with event: NSEvent) { model.pointed.set(kind) }
     override func mouseExited(with event: NSEvent) {
-        if model.pointed.value == kind { model.pointed.set(nil) }
+        // Once its control is on the trackpad, that says whether the pointer is on it.
+        if model.pointed.value == kind, !model.has(kind) { model.pointed.set(nil) }
         if monitor == nil { NSCursor.arrow.set() }
     }
 }

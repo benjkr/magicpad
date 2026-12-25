@@ -3,7 +3,7 @@ import MagicPadCore
 import SwiftUI
 
 /// The arsenal holds the controls that can be dragged onto the trackpad: a shelf of glass that works like the Dock.
-/// Tiles grow under the pointer and say their name, and the shelf closes up when one is taken.
+/// Tiles grow under the pointer and say their name, and the others close up as soon as one is taken.
 struct Arsenal: View {
     @ObservedObject var model: TrackpadModel
     @ObservedObject private var drag: Live<ControlMover.Drag?>
@@ -53,7 +53,7 @@ struct Arsenal: View {
                 Group {
                     if let kind = place.kind {
                         ShelfTile(
-                            kind: kind, isOut: kind == drag.value?.loose, isReturning: kind == drag.value?.returning,
+                            kind: kind, isOut: kind == drag.value?.returning,
                             isPointed: kind == named(places)?.kind, height: min((growth(at: place.x) - 1) * 8, 1))
                             .frame(width: Self.tile, height: Self.tile)
                             .scaleEffect(growth(at: place.x), anchor: .bottom)
@@ -94,12 +94,12 @@ struct Arsenal: View {
 
     private var middle: CGFloat { Self.size.width / 2 }
 
-    /// Those on the trackpad leave no gap. One that comes back gets its place as soon as it is off the trackpad.
+    /// Those that were taken leave no gap. One that comes back gets its place as soon as it is off the trackpad.
     private var places: [Place] {
         var places: [Place] = []
         var x: CGFloat = 0
         for group in Self.groups {
-            let shown = group.filter { !model.has($0) || $0 == drag.value?.loose }
+            let shown = group.filter { !model.has($0) || $0 == drag.value?.returning }
             if shown.isEmpty { continue }
             if !places.isEmpty {
                 places.append(Place(id: "before \(group[0])", x: x + Self.gap / 2))
@@ -122,8 +122,17 @@ struct Arsenal: View {
 
     /// Where the pointer is, if tiles grow around it.
     private var center: CGFloat? {
-        guard drag.value == nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return nil }
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return nil }
         return pointer.value
+    }
+
+    /// Where the pointer holds the tile that belongs to this handle, and how large the tile is there.
+    static func tile(at point: CGPoint, in handle: CGSize) -> ControlItem.Tile {
+        let side = tile * (NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 1 : 1 + most)
+        // Tiles grow upwards, and sideways around the pointer.
+        let bottom = (handle.height + tile) / 2
+        let x = 0.5 + (point.x - handle.width / 2) / tile, y = 1 - (bottom - point.y) / side
+        return ControlItem.Tile(side: side, grab: UnitPoint(x: x, y: y))
     }
 
     private func growth(at x: CGFloat) -> CGFloat {
@@ -143,7 +152,7 @@ struct Arsenal: View {
 
     /// The tile under the pointer.
     private func named(_ places: [Place]) -> Place? {
-        guard drag.value == nil, pointer.value != nil, let kind = pointed.value else { return nil }
+        guard pointer.value != nil, let kind = pointed.value else { return nil }
         return places.first { $0.kind == kind }
     }
 
@@ -188,12 +197,11 @@ private struct ShelfGlass: View {
     }
 }
 
-/// A tile of glass, or the place it left open while its control hangs from the pointer.
+/// A tile of glass, or the place that is open for it while its control hangs from the pointer.
 private struct ShelfTile: View {
     let kind: ControlKind
+    /// Whether its control goes back there when it is let go now.
     let isOut: Bool
-    /// Whether its control is about to come back.
-    let isReturning: Bool
     let isPointed: Bool
     /// How far it stands out of the shelf, whose edge then doesn't show through it.
     let height: Double
@@ -208,11 +216,9 @@ private struct ShelfTile: View {
             plate.opacity(isOut ? 0 : 1).scaleEffect(isOut ? 0.8 : 1)
             ControlSymbol(kind: kind, height: symbolHeight)
                 .foregroundStyle(isDark ? Color.white : .black.opacity(0.8))
-                .opacity(isOut && !isReturning ? 0.3 : 1)
         }
         .animation(.spring(response: 0.3, dampingFraction: 0.65), value: isOut)
         .animation(.easeOut(duration: 0.15), value: isPointed)
-        .animation(.easeOut(duration: 0.15), value: isReturning)
     }
 
     /// So that all of them look equally large.
@@ -239,11 +245,8 @@ private struct ShelfTile: View {
     /// Pressed into the shelf.
     private var slot: some View {
         shape
-            .fill(isReturning ? Color.white.opacity(isDark ? 0.18 : 0.6) : .black.opacity(isDark ? 0.22 : 0.07))
-            .overlay(
-                shape.strokeBorder(
-                    isReturning ? Color.white.opacity(0.95) : (isDark ? .white.opacity(0.1) : .black.opacity(0.1)),
-                    lineWidth: isReturning ? 1.5 : 1))
+            .fill(.white.opacity(isDark ? 0.18 : 0.6))
+            .overlay(shape.strokeBorder(.white.opacity(0.95), lineWidth: 1.5))
     }
 }
 
@@ -252,12 +255,6 @@ private extension ControlMover.Drag {
     var returning: ControlKind? {
         if case .moving(let kind, isOff: true) = self { return kind }
         return nil
-    }
-
-    /// The control that hangs from the pointer, next to the trackpad.
-    var loose: ControlKind? {
-        if case .adding(let kind, isOff: true) = self { return kind }
-        return returning
     }
 }
 
@@ -288,7 +285,11 @@ private struct ShelfPointer: NSViewRepresentable {
         }
 
         override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
-        override func mouseMoved(with event: NSEvent) { pointer.set(convert(event.locationInWindow, from: nil).x) }
+        override func mouseMoved(with event: NSEvent) {
+            // Tiles don't grow while something is dragged over them.
+            guard NSEvent.pressedMouseButtons == 0 else { return }
+            pointer.set(convert(event.locationInWindow, from: nil).x)
+        }
         override func mouseExited(with event: NSEvent) { pointer.set(nil) }
     }
 }

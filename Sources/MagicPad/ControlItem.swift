@@ -5,6 +5,13 @@ import SwiftUI
 /// A control in the window: where it is drawn, and what lights up in it.
 @MainActor
 final class ControlItem: Identifiable {
+    /// Something as large as a tile in the arsenal.
+    struct Tile: Equatable {
+        var side: CGFloat
+        /// Where the pointer holds it.
+        var grab = UnitPoint.center
+    }
+
     /// How it is drawn right now.
     struct Look: Equatable {
         var area: PadArea
@@ -18,7 +25,9 @@ final class ControlItem: Identifiable {
         var isOff = false
         /// Where the pointer holds it.
         var grab = UnitPoint.center
-        /// For flying to the arsenal and back.
+        /// What it looks like before it grows out of its tile, and when it goes back.
+        var tile: Tile?
+        /// For disappearing and appearing without a tile.
         var scale: CGFloat = 1
         var opacity = 1.0
     }
@@ -120,6 +129,8 @@ final class ControlItem: Identifiable {
                 look.pull.height += min(max(top, window.minY), window.maxY - frame.height * shown) - top
             }
         }
+        // It may not have started to grow yet.
+        look.tile = self.look.value.tile
         self.look.set(look)
     }
 
@@ -136,8 +147,10 @@ final class ControlItem: Identifiable {
     }
 
     func putDown(at area: PadArea) {
-        let look = Look(area: area)
-        Self.animate(.spring(response: 0.35, dampingFraction: 0.72)) { self.look.set(look) }
+        var look = Look(area: area)
+        // The point where the pointer held it stays the same, or else it would sway as it lands.
+        look.grab = self.look.value.grab
+        Self.animate(.spring(response: 0.35, dampingFraction: 0.72)) { [look] in self.look.set(look) }
         resting.set(look)
     }
 
@@ -157,13 +170,23 @@ extension ControlItem.Look {
         let right = overhang(size.width - rect.maxX)
         let top = overhang(rect.minY)
         let bottom = overhang(size.height - rect.maxY)
-        return CGRect(
+        let frame = CGRect(
             x: rect.minX - left + pull.width * scale, y: rect.minY - top + pull.height * scale,
             width: rect.width + left + right, height: rect.height + top + bottom)
+        guard let tile else { return frame }
+        // The pointer stays where it is while the tile grows.
+        let side = tile.side * scale
+        return CGRect(
+            x: frame.minX + frame.width * grab.x - side * tile.grab.x,
+            y: frame.minY + frame.height * grab.y - side * tile.grab.y, width: side, height: side)
     }
+
+    /// Where the pointer holds that frame.
+    var held: UnitPoint { tile?.grab ?? grab }
 
     /// Next to the trackpad it is no larger than something to pick up.
     func size(of frame: CGRect) -> CGFloat {
+        if tile != nil { return 1 }
         if isOff { return min(0.85, 170 / frame.width, 100 / frame.height) }
         return isLifted ? 1.025 : 1
     }
@@ -184,17 +207,17 @@ extension View {
         let frame = look.frame(in: size, scale: scale)
         return self
             .frame(width: frame.width, height: frame.height)
-            .scaleEffect(look.size(of: frame), anchor: look.grab)
+            .scaleEffect(look.size(of: frame), anchor: look.held)
             .animation(.spring(response: 0.25, dampingFraction: 0.7), value: look.isLifted)
             // Where the pointer holds it stays in place when it changes its size.
-            .offset(x: frame.width * (0.5 - look.grab.x), y: frame.height * (0.5 - look.grab.y))
+            .offset(x: frame.width * (0.5 - look.held.x), y: frame.height * (0.5 - look.held.y))
             .animation(.spring(response: 0.3, dampingFraction: 0.75), value: look.isOff)
             .opacity(look.isCovered ? 0.15 : 1)
             .animation(.easeOut(duration: 0.15), value: look.isCovered)
             .scaleEffect(look.scale)
             .opacity(look.opacity)
             .position(
-                x: frame.minX + frame.width * look.grab.x, y: frame.minY + frame.height * look.grab.y)
+                x: frame.minX + frame.width * look.held.x, y: frame.minY + frame.height * look.held.y)
             .frame(width: size.width, height: size.height)
             .allowsHitTesting(false)
             .zIndex(look.isLifted ? 1 : 0)
