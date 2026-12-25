@@ -270,6 +270,8 @@ final class TrackpadModel: ObservableObject {
     let isCustom: Live<Bool>
     /// The control under the pointer, on the trackpad or in the arsenal.
     let pointed = Live<ControlKind?>(nil)
+    /// The switch on that control.
+    let turnButton = Live(TurnButton.Phase.idle)
     private(set) lazy var mover = ControlMover(model: self)
     /// Called when a control was moved, resized, added or removed.
     var onChange: (([Control]) -> Void)?
@@ -386,6 +388,9 @@ final class TrackpadModel: ObservableObject {
             }
             if let kind = pointed.value {
                 let axis = axis(of: kind)
+                if turnButton.value != .idle {
+                    return ("Rotate \(kind.title)", "Click to \(kind.gesture.instruction(axis.other).lowercased()) instead.")
+                }
                 // The arsenal already says its name.
                 return (!has(kind) ? kind.gesture.instruction(axis) : kind.title, kind.hint(axis))
             }

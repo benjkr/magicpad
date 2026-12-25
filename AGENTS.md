@@ -36,7 +36,7 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 | `Sources/MagicPad/Plate.swift` | How a control looks: a plate of glass on top of the trackpad |
 | `Sources/MagicPad/ControlRegion.swift`, `ControlSymbols.swift` | What lights up in a control for each gesture, and the symbols |
 | `Sources/MagicPad/ControlFace.swift` | What is on the plate and shows how to use it: a knob on a slider, cards to swipe through, or a key to press. The knob shows the real level, which `ControlsWindow` asks for once a second while it is open. |
-| `Sources/MagicPad/ControlMover.swift`, `ControlItem.swift`, `PadCanvas.swift` | Moving and resizing controls, dragging them on and off, and flying back to their tile |
+| `Sources/MagicPad/ControlMover.swift`, `ControlItem.swift`, `PadCanvas.swift` | Moving, resizing and turning controls, dragging them on and off, and flying back to their tile |
 | `Sources/MagicPad/Arsenal.swift` | The panel with all controls, next to the trackpad. What is on the trackpad leaves its place there empty. |
 | `Sources/MagicPad/Glass.swift`, `LiveBlur.swift` | Glass and blur |
 | `Sources/MagicPad/Updater.swift`, `UpdateBubble.swift`, `UpdateNotification.swift` | Check for Updates |
@@ -108,6 +108,7 @@ Good to know:
 |---|---|
 | `python film.py glass dark "Big Sur.madesktop"` | The window, Practice and a slide (about 20 seconds) |
 | `python filmcontrols.py <name> dark` (or `light`) | From the menu: adding controls, making one tall, dragging one off, Practice with a slide, a press and a swipe, and a press on the desktop (about a minute). It leaves Night Shift off. |
+| `python filmturn.py <name> dark` (or `light`) | The switch for the direction: turning a slider, the songs and a tall control, Practice, and a slide up on the desktop (about 40 seconds). `turntest.py <name>` tests it. |
 | `python filmplay.py dark` (or `light`) | Tapping to pause and play, and a slide right after (about 20 seconds). `-zoom.mp4` also shows the popup enlarged, `-sheet.png` its steps. |
 | `bash failpack.sh <project folder>`, then `python failtest.py film 1654,227` | An update that fails, and Copy for Agent. What it copied is in `p/prompt.txt`. |
 | `python filmupd.py` | Only if the update panel or updating changed: a complete update from GitHub, uncut (about 30 seconds). Needs an older release built in `~/v020` on the Mac. |

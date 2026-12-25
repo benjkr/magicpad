@@ -92,6 +92,12 @@ final class ControlMover {
         }
     }
 
+    /// Changes the way fingers move on it.
+    func turn(_ item: ControlItem) {
+        guard let turned = item.control.turned(around: others(than: item)) else { return sayNoRoom(for: item.kind) }
+        put(item, at: turned.area)
+    }
+
     private func put(_ item: ControlItem, at area: PadArea) {
         item.putDown(at: area)
         item.isPlaced = true

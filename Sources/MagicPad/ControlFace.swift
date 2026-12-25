@@ -36,7 +36,7 @@ struct ControlFace: View {
             }
         }
         .frame(width: size.width, height: size.height)
-        // It turns when its control becomes taller than it is wide.
+        // It turns along with its control.
         .animation(isStill ? nil : .spring(response: 0.38, dampingFraction: 0.8), value: isAcross)
         // Until it has turned, a long line would stick out.
         .frame(width: size.width, height: size.height)
@@ -65,7 +65,7 @@ struct ControlFace: View {
     // MARK: Slider
 
     private var slider: some View {
-        let track = SliderTrack(length: length, side: side, scale: scale)
+        let track = SliderTrack(isAcross: isAcross, length: length, side: side, scale: scale)
         let place = track.place(of: level ?? 0.5)
         let height = 5 * scale
         return ZStack {
@@ -74,17 +74,19 @@ struct ControlFace: View {
                 Capsule().fill(ink.opacity(level == nil ? 0 : 0.8)).frame(width: max(track.reach + place, height))
             }
             .frame(width: track.reach * 2, height: height)
+            // Counted from the knob, so that the line stays on it while they turn.
+            .offset(x: -place)
             // Not under the knob, which is of glass.
             .mask {
-                Rectangle().padding(-height)
+                Rectangle().padding(-track.reach)
                     .overlay {
                         Circle().frame(width: track.knob + 5 * scale, height: track.knob + 5 * scale)
                             .scaleEffect(isSliding ? Self.held : 1)
-                            .offset(x: place).blendMode(.destinationOut)
+                            .blendMode(.destinationOut)
                     }
                     .compositingGroup()
             }
-            // Drawn from left to right. On a tall control it goes from bottom to top.
+            // Drawn from left to right. On an upright control it goes from bottom to top.
             .rotationEffect(.degrees(isAcross ? 0 : -90))
             ZStack {
                 Raised(shape: Circle(), scale: scale, isWhite: isWhite)
@@ -92,8 +94,8 @@ struct ControlFace: View {
             }
             .frame(width: track.knob, height: track.knob)
             .scaleEffect(isSliding ? Self.held : 1)
-            .offset(isAcross ? CGSize(width: place, height: 0) : CGSize(width: 0, height: -place))
         }
+        .offset(isAcross ? CGSize(width: place, height: 0) : CGSize(width: 0, height: -place))
         .animation(.spring(response: 0.25, dampingFraction: 0.65), value: isSliding)
     }
 
@@ -103,7 +105,9 @@ struct ControlFace: View {
     // MARK: Cards
 
     private var cards: some View {
-        CardDeck(turn: CGFloat(turns), height: min(42 * scale, side * 0.62, length * 0.36), isAcross: isAcross, ink: ink, scale: scale) {
+        // On a low upright control, the outer cards stay clear of the grips.
+        let room = isAcross ? length * 0.36 : (length / 2 - 11 * scale) / 1.12
+        return CardDeck(turn: CGFloat(turns), height: min(42 * scale, side * 0.62, room), isAcross: isAcross, ink: ink, scale: scale) {
             Raised(shape: $0, scale: scale, isWhite: isWhite)
         } symbol: {
             symbol(in: $0)
@@ -135,13 +139,14 @@ struct ControlFace: View {
 
 /// Where the knob of a slider can go.
 struct SliderTrack {
+    let isAcross: Bool
     let length: CGFloat
     let side: CGFloat
     let scale: CGFloat
 
     var knob: CGFloat { min(40 * scale, side * 0.62, length * 0.42) }
-    /// The ends stay clear of the grips.
-    var reach: CGFloat { max(length / 2 - 18 * scale, knob / 2) }
+    /// The ends stay clear of the grips. An upright one can be so low that it needs every bit of room.
+    var reach: CGFloat { max(length / 2 - (isAcross ? 18 * scale : min(18 * scale, length * 0.18)), knob / 2) }
 
     /// The middle of the knob, from the middle of the track.
     func place(of level: Double) -> CGFloat { (level * 2 - 1) * (reach - knob / 2) }

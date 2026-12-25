@@ -4,7 +4,7 @@ public enum Skip: Equatable, Sendable {
 }
 
 /// Turns a swipe on a control into a step: from left to right is next, and from right to left previous. On
-/// a tall one, up is next and down is previous.
+/// an upright one, up is next and down is previous.
 public struct SwipeGesture: PadGesture {
     /// How far the finger has to go, as a part of the trackpad's width. On a narrow one, a third of its
     /// length is enough.
