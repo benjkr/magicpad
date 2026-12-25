@@ -7,6 +7,7 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 
 - **Every change people can see ends with a filmed video, sent without being asked.** Test first, fast and without
   filming. Then film the whole flow from the first click to the end result. Screenshots don't replace the film.
+  Don't film or show updating, unless the update panel or how updating works changed.
 - Look at every still and film yourself before calling something done. Cut-off text, uneven alignment and gray
   buttons are bugs.
 - Dark mode first. The user mainly uses dark mode.
@@ -109,7 +110,7 @@ Good to know:
 | `python filmcontrols.py <name> dark` (or `light`) | From the menu: adding controls, making one tall, dragging one off, Practice with a slide, a press and a swipe, and a press on the desktop (about a minute). It leaves Night Shift off. |
 | `python filmplay.py dark` (or `light`) | Tapping to pause and play, and a slide right after (about 20 seconds). `-zoom.mp4` also shows the popup enlarged, `-sheet.png` its steps. |
 | `bash failpack.sh <project folder>`, then `python failtest.py film 1654,227` | An update that fails, and Copy for Agent. What it copied is in `p/prompt.txt`. |
-| `python filmupd.py` | A complete update from GitHub, uncut (about 30 seconds). Needs an older release built in `~/v020` on the Mac. |
+| `python filmupd.py` | Only if the update panel or updating changed: a complete update from GitHub, uncut (about 30 seconds). Needs an older release built in `~/v020` on the Mac. |
 | `bash updpack.sh X.Y.Z name`, then `python filmupd.py local name` | The same for a version that isn't released yet, from local files. With a new name, macOS asks to allow notifications, like on a new Mac. |
 
 - `film.py`, `filmplay.py` and `perf.sh` use the copy in `~/t/live`, which `./pushbuild.sh` builds.
@@ -126,4 +127,5 @@ The app offers an update when the newest GitHub release has a higher version tha
 
 1. Raise `CFBundleShortVersionString` and `CFBundleVersion` in `Info.plist`. Test, commit and push.
 2. `gh release create vX.Y.Z` with exactly the version from `Info.plist`. If they differ, the app offers the same update forever.
-3. Update an older copy from GitHub on the test Mac and film it with `filmupd.py`.
+3. Check that updating to it works: `bash updcheck.sh X.Y.Z` (about 15 seconds) updates an older copy from GitHub on the test Mac without
+   clicks or a film. One line about it in the reply is enough.
