@@ -21,7 +21,7 @@ public protocol PadGesture: Sendable {
     var canBeInterrupted: Bool { get }
 
     /// Feed every trackpad frame through here. `time` is in seconds, and `level` is only read when a
-    /// finger takes hold.
+    /// finger takes hold. For a row of things it is how many there are.
     mutating func update(touches: [Touch], triggerHeld: Bool, time: Double, level: () -> Double) -> GestureEvent?
 }
 
@@ -30,6 +30,7 @@ public enum GestureEvent: Equatable, Sendable {
     case began
     case changed(Double)
     case skipped(Skip)
+    case chose(Choice)
     /// `wasTap` is true when the finger touched briefly without moving.
     case ended(wasTap: Bool)
 }
@@ -39,6 +40,7 @@ public enum GestureProgress: Equatable, Sendable {
     case slide(level: Double)
     /// Nil until it has gone far enough.
     case swipe(Skip?)
+    case choose(Choice?)
     case press
 }
 
@@ -48,6 +50,8 @@ public enum GestureKind: Equatable, Sendable {
     case slide
     /// Goes to the next or previous one.
     case swipe
+    /// Goes through a row of things.
+    case choose
     /// Does one thing, for a tap or a press.
     case press
 
@@ -55,6 +59,7 @@ public enum GestureKind: Equatable, Sendable {
         switch self {
         case .slide: return SlideGesture(area: area, jumpsToFinger: jumpsToFinger)
         case .swipe: return SwipeGesture(area: area)
+        case .choose: return ChooseGesture(area: area)
         case .press: return PressGesture(area: area)
         }
     }

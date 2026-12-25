@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private let debug = CommandLine.arguments.contains("--debug")
     private let overlay = Overlay()
+    private let appRow = AppRow()
     private var controlsWindow: ControlsWindow?
     private lazy var tracker = SlideTracker(debug: debug)
     private let pointer = PointerLock()
@@ -54,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Trackpads.watchForNewTrackpads { [weak self] in self?.restartSoon() }
         MediaControl.prepare()
         overlay.warmUp()
+        appRow.warmUp()
         // Touch reports stop after sleep until the trackpad is started again.
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(restartSoon), name: NSWorkspace.didWakeNotification, object: nil)
@@ -73,7 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 touched = kind
                 hasPressed = !kind.canPress
                 pointer.engage()
-                overlay.prepare()
+                if kind.gesture != .choose { overlay.prepare() }
                 checkSlide(after: SlideTracker.quietLimit)
             case .found(let kind, let level):
                 if kind == .volume { volume = level }
@@ -88,11 +90,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 overlay.show(.skip(skip))
             case .skipped(let kind, let skip):
                 ControlActions.swipe(kind, skip) { [weak self] in self?.show($0) }
+            case .listed(let entries):
+                appRow.prepare(entries)
+            case .reached(let entries, let reach):
+                appRow.show(entries, reach)
             case .ended(let wasTap):
                 NSObject.cancelPreviousPerformRequests(
                     withTarget: self, selector: #selector(checkSlide as () -> Void), object: nil)
                 pointer.release()
                 overlay.hide()
+                appRow.hide()
                 controlsWindow?.slideEnded()
                 if wasTap { press() }
             }

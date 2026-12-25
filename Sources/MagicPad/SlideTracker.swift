@@ -1,7 +1,7 @@
 import Foundation
 import MagicPadCore
 
-/// Turns the fingers on the trackpad into changed levels, like the volume, and skipped songs.
+/// Turns the fingers on the trackpad into changed levels, like the volume, skipped songs and other apps.
 ///
 /// This happens on the trackpad's own thread, so a level follows the finger whatever the main
 /// thread is doing. The main thread only gets reports of what to show, and if it falls behind,
@@ -20,6 +20,10 @@ final class SlideTracker: @unchecked Sendable {
         /// The level when a finger touched a slider, or nil when this Mac can't change it.
         case found(ControlKind, Double?)
         case changed(ControlKind, Double)
+        /// The apps that the finger can go through, before it does.
+        case listed([AppSwitcher.Entry])
+        /// Where the finger is in that row.
+        case reached([AppSwitcher.Entry], Reach)
         /// A slide that can't change anything.
         case missing(ControlKind)
         case skipped(ControlKind, Skip)
@@ -48,6 +52,8 @@ final class SlideTracker: @unchecked Sendable {
     private var activeDevice: UInt?
     /// What the finger changes, or nil if there is nothing to change.
     private var levelControl: LevelControl?
+    /// What the finger goes through, or nil if it isn't for choosing.
+    private var choices: AppSwitcher?
     private var saidMissing = false
     private var level: Double?
     private var lastSetLevel: Double?
@@ -105,12 +111,16 @@ final class SlideTracker: @unchecked Sendable {
         let event = board.update(touches: touches, triggerHeld: held, time: lastTime) { kind in
             // Before asking for the level, which takes a moment, so that the pointer stops at once.
             send { $0.events.append(.began(kind)) }
+            choices = ControlActions.choices(of: kind)
+            choices?.begin { [weak self] in self?.list($0) }
             levelControl = ControlActions.level(of: kind)
             guard let control = levelControl else { return 0 }
             let level = control.begin()
             if level == nil { levelControl = nil }
             send { $0.events.append(.found(kind, level)) }
             return level ?? 0
+        } count: {
+            choices?.count ?? 0
         }
 
         if let event {
@@ -127,11 +137,24 @@ final class SlideTracker: @unchecked Sendable {
                 if kind == .songs { MediaControl.skip(skip) }
                 if debug { print("skip: \(kind) \(skip)") }
                 send { $0.events.append(.skipped(kind, skip)) }
+            case .chose(let choice):
+                guard let entry = choices?.go(to: choice.index) else { break }
+                if debug { print("choose: \(choice.index) \(entry.app.name)") }
             case .ended(let wasTap):
                 end(wasTap: wasTap)
             }
         }
-        if let kind = board.kind, kind.gesture == .slide, board.isMoving, levelControl == nil, !saidMissing {
+        if var reach = board.reach, let entries = choices?.entries, reach.choice.count == entries.count {
+            send {
+                if case .reached(_, let last) = $0.events.last {
+                    reach.past += last.past
+                    $0.events.removeLast()
+                }
+                $0.events.append(.reached(entries, reach))
+            }
+        }
+        if let kind = board.kind, [.slide, .choose].contains(kind.gesture), board.isMoving, levelControl == nil,
+            choices == nil || choices?.count == 1, !saidMissing {
             saidMissing = true
             send { $0.events.append(.missing(kind)) }
         }
@@ -146,6 +169,14 @@ final class SlideTracker: @unchecked Sendable {
         send {
             if sendsTouches { $0.touches[device] = touches }
             $0.slide = slide
+        }
+    }
+
+    /// The popup gets ready while the finger still rests.
+    private func list(_ entries: [AppSwitcher.Entry]) {
+        lock.withLock {
+            guard choices != nil else { return }
+            send { $0.events.append(.listed(entries)) }
         }
     }
 
@@ -186,6 +217,8 @@ final class SlideTracker: @unchecked Sendable {
         if let level, level != lastSetLevel { levelControl?.set(level) }
         level = nil
         levelControl = nil
+        choices?.end()
+        choices = nil
         send {
             $0.events.append(.ended(wasTap: wasTap))
             $0.slide = nil

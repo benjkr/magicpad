@@ -29,6 +29,9 @@ enum ControlActions {
         }
     }
 
+    /// What a finger on this control goes through, or nil if it isn't for choosing.
+    static func choices(of kind: ControlKind) -> AppSwitcher? { kind == .apps ? .shared : nil }
+
     /// Does what a tap or a press on this control does. Playing and pausing is not in here, because the
     /// popup shows that in its own way. Calls back on the main thread with what to show, or nil for
     /// nothing. Never makes the main thread wait.
@@ -55,7 +58,6 @@ enum ControlActions {
         _ kind: ControlKind, _ skip: Skip, _ completion: @escaping @MainActor (Readout?) -> Void
     ) {
         switch kind {
-        case .apps: AppSwitcher.shared.go(skip, completion)
         case .soundOutput: SoundOutput.go(skip, completion)
         default: completion(nil)
         }

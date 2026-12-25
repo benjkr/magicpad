@@ -14,6 +14,7 @@ struct ControlRegion: View {
             switch item.kind.gesture {
             case .slide: LevelFill(model: model, look: look, level: item.level, scale: scale)
             case .swipe: SkipGlow(model: model, look: look, skip: item.skip)
+            case .choose: ChoiceGlow(model: model, look: look, choice: item.choice, scale: scale)
             case .press: PressGlow(model: model, isPressed: item.isPressed)
             }
         }
@@ -73,6 +74,34 @@ private struct SkipGlow: View {
     private func glow(from start: UnitPoint, to end: UnitPoint) -> some View {
         let color = model.fillColor(colorScheme)
         return LinearGradient(colors: [color.opacity(0), color], startPoint: start, endPoint: end)
+    }
+}
+
+/// Lights up the part of the plate that stands for what is chosen.
+private struct ChoiceGlow: View {
+    @ObservedObject var model: TrackpadModel
+    @ObservedObject var look: Live<ControlItem.Look>
+    @ObservedObject var choice: Live<Choice?>
+    let scale: CGFloat
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        GeometryReader { space in
+            if let choice = choice.value {
+                let isAcross = look.value.area.axis == .across
+                let length = isAcross ? space.size.width : space.size.height
+                let track = SliderTrack(
+                    isAcross: isAcross, length: length, side: isAcross ? space.size.height : space.size.width, scale: scale)
+                let light = track.light(of: choice.count)
+                let place = length / 2 + track.place(ofPart: choice.place, of: choice.count)
+                Rectangle().fill(model.fillColor(colorScheme))
+                    .frame(width: isAcross ? light : space.size.width, height: isAcross ? space.size.height : light)
+                    .position(x: isAcross ? place : space.size.width / 2, y: isAcross ? space.size.height / 2 : space.size.height - place)
+                    .transition(.opacity)
+            }
+        }
+        // Together with the knob.
+        .animation(choice.value == nil ? .easeOut(duration: 0.3) : .spring(response: 0.25, dampingFraction: 0.8), value: choice.value)
     }
 }
 
