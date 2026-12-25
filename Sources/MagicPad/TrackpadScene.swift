@@ -75,6 +75,12 @@ struct WindowView: View {
                         item: item, look: item.look, size: layout.smallPad, scale: 1, isWhite: colorScheme == .dark)
                     Grips(look: item.look, pointed: model.pointed, kind: item.kind, size: layout.smallPad)
                 }
+                // Above all plates, because they reach over the next one.
+                ForEach(model.items) { item in
+                    if item.kind.gesture != .press {
+                        TurnButton(look: item.look, pointed: model.pointed, phase: model.turnButton, kind: item.kind, size: layout.smallPad)
+                    }
+                }
                 PadCanvas(model: model, size: layout.smallPad)
                     .frame(
                         width: layout.smallPad.width + 2 * PadCanvas.margin,
@@ -222,12 +228,14 @@ private struct GuidanceText: View {
     @ObservedObject private var model: TrackpadModel
     @ObservedObject private var activity: Live<TrackpadModel.Activity>
     @ObservedObject private var pointed: Live<ControlKind?>
+    @ObservedObject private var turnButton: Live<TurnButton.Phase>
     @ObservedObject private var drag: Live<ControlMover.Drag?>
 
     init(model: TrackpadModel) {
         self.model = model
         activity = model.activity
         pointed = model.pointed
+        turnButton = model.turnButton
         drag = model.mover.drag
     }
 

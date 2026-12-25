@@ -23,6 +23,8 @@ public struct PadArea: Equatable, Sendable {
 
         /// The smallest that slides and swipes still work on.
         public static let minForSlides = Size(width: 0.2, height: 0.08)
+        /// The same for one that was turned upright. Lower than that, a finger has no way to go.
+        static let minUpright = Size(width: 0.2, height: 0.16)
     }
 
     /// Where the volume control is until the user moves it: along the top edge.
@@ -35,6 +37,8 @@ public struct PadArea: Equatable, Sendable {
     public private(set) var right: Double
     public private(set) var bottom: Double
     public private(set) var top: Double
+    /// The way fingers move on it, if the user turned it. Otherwise that goes by its shape.
+    private(set) var turnedTo: PadAxis?
 
     public init(left: Double, right: Double, bottom: Double, top: Double) {
         self.left = left
@@ -49,8 +53,26 @@ public struct PadArea: Equatable, Sendable {
             bottom: y - size.height / 2, top: y + size.height / 2)
     }
 
-    /// The way fingers move on it goes by its shape.
-    public var axis: PadAxis { PadAxis.upright.length(of: self) > PadAxis.across.length(of: self) ? .upright : .across }
+    /// The way fingers move on it.
+    public var axis: PadAxis { turnedTo ?? shapeAxis }
+
+    private var shapeAxis: PadAxis {
+        PadAxis.upright.length(of: self) > PadAxis.across.length(of: self) ? .upright : .across
+    }
+
+    /// The same place with fingers moving the other way. Turned back to what fits its shape, it goes by that again.
+    var turned: PadArea {
+        var area = self
+        area.turnedTo = axis.other == shapeAxis ? nil : axis.other
+        return area
+    }
+
+    /// With the same center, or as near to it as the trackpad allows.
+    func resized(to size: Size) -> PadArea {
+        var area = PadArea(x: (left + right) / 2, y: (bottom + top) / 2, size: size)
+        area.turnedTo = turnedTo
+        return area.onTrackpad
+    }
 
     public var size: Size { Size(width: right - left, height: top - bottom) }
 
@@ -113,7 +135,11 @@ public struct PadArea: Equatable, Sendable {
             up += [(other.top, other.top + height), (other.bottom - height, other.bottom)]
         }
         let places = across.flatMap { x in
-            up.map { y in PadArea(left: x.low, right: x.high, bottom: y.low, top: y.high) }
+            up.map { y in
+                var place = PadArea(left: x.low, right: x.high, bottom: y.low, top: y.high)
+                place.turnedTo = turnedTo
+                return place
+            }
         }
         let distance = { (place: PadArea) -> Double in
             let x = (place.left - left) * PadAxis.proportion
@@ -131,8 +157,7 @@ public struct PadArea: Equatable, Sendable {
         // Along the way it keeps its proportions until one side is as small as it can be.
         for share in stride(from: 0.9, to: -0.05, by: -0.1) {
             let smaller = Size(width: max(size.width * share, min.width), height: max(size.height * share, min.height))
-            let area = PadArea(x: (left + right) / 2, y: (bottom + top) / 2, size: smaller).onTrackpad
-            if let place = area.clear(of: others) { return place }
+            if let place = resized(to: smaller).clear(of: others) { return place }
         }
         return nil
     }
@@ -146,11 +171,15 @@ public struct PadArea: Equatable, Sendable {
 
     // MARK: Saving
 
-    public var saved: [Double] { [left, right, bottom, top] }
+    /// The fifth value is only there if it was turned: 0 is across and 1 upright.
+    public var saved: [Double] {
+        [left, right, bottom, top] + (turnedTo.map { [$0 == .upright ? 1 : 0] } ?? [])
+    }
 
     /// Up to version 0.2.7 the area always reached the top edge, so only three values were saved.
     public init?(saved: [Double]) {
-        guard saved.count == 3 || saved.count == 4 else { return nil }
-        self.init(left: saved[0], right: saved[1], bottom: saved[2], top: saved.count == 4 ? saved[3] : 1)
+        guard (3...5).contains(saved.count) else { return nil }
+        self.init(left: saved[0], right: saved[1], bottom: saved[2], top: saved.count > 3 ? saved[3] : 1)
+        if saved.count == 5 { turnedTo = saved[4] == 1 ? .upright : .across }
     }
 }

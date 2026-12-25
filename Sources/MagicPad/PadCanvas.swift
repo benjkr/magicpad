@@ -2,7 +2,7 @@ import AppKit
 import MagicPadCore
 import SwiftUI
 
-// The trackpad in the window is a canvas: controls on it can be moved anywhere, resized and dragged off.
+// The trackpad in the window is a canvas: controls on it can be moved anywhere, resized, turned and dragged off.
 
 /// Shows that the edges of a control can be dragged.
 struct Grips: View {
@@ -48,6 +48,67 @@ struct Grips: View {
     }
 }
 
+/// A small switch on the corner of the control under the pointer: whether fingers move across it, or up and down. A click
+/// anywhere on it changes that.
+struct TurnButton: View {
+    enum Phase { case idle, pointed, pressed }
+
+    @ObservedObject var look: Live<ControlItem.Look>
+    @ObservedObject var pointed: Live<ControlKind?>
+    @ObservedObject var phase: Live<Phase>
+    let kind: ControlKind
+    let size: CGSize
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var isShown: Bool { pointed.value == kind && !look.value.isLifted && look.value.tile == nil }
+    private var isDark: Bool { colorScheme == .dark }
+    private var isUpright: Bool { look.value.area.axis == .upright }
+    private var ink: Color { isDark ? .white : .black.opacity(0.8) }
+
+    /// How large it is, and its middle from the plate's top right corner. Far enough up to stay clear of a slider's knob.
+    private static let box = CGSize(width: 50, height: 24)
+    private static let inset = CGSize(width: 18, height: 5)
+
+    static func contains(_ point: CGPoint, on plate: CGRect) -> Bool {
+        CGRect(
+            x: plate.maxX - inset.width - box.width / 2, y: plate.minY + inset.height - box.height / 2,
+            width: box.width, height: box.height).contains(point)
+    }
+
+    var body: some View {
+        ZStack {
+            // The one that is on.
+            Capsule().fill(isDark ? .white.opacity(0.92) : .black.opacity(0.75))
+                .frame(width: 23, height: 18)
+                .offset(x: isUpright ? 10.5 : -10.5)
+            HStack(spacing: 0) {
+                side("arrow.left.and.right", isOn: !isUpright)
+                side("arrow.up.and.down", isOn: isUpright)
+            }
+        }
+        .animation(.spring(response: 0.32, dampingFraction: 0.75), value: isUpright)
+        .frame(width: Self.box.width, height: Self.box.height)
+        .background(Capsule().fill(.white.opacity(isDark ? (phase.value == .idle ? 0.06 : 0.18) : (phase.value == .idle ? 0.4 : 0.8))))
+        .panelGlass(in: Capsule())
+        .overlay(GlassRim(shape: Capsule(), strength: 1.4))
+        .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
+        .scaleEffect(phase.value == .pressed ? 0.88 : isShown ? 1 : 0.6)
+        .opacity(isShown ? 1 : 0)
+        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: isShown)
+        .animation(.easeOut(duration: 0.1), value: phase.value)
+        .offset(x: Self.box.width / 2 - Self.inset.width, y: Self.inset.height - Self.box.height / 2)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+        .placed(look.value, in: size, scale: 1)
+    }
+
+    private func side(_ name: String, isOn: Bool) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(isOn ? (isDark ? Color.black.opacity(0.8) : .white) : ink.opacity(0.75))
+            .frame(width: 21, height: 18)
+    }
+}
+
 /// Lets the pointer move and resize the controls. It draws nothing itself.
 struct PadCanvas: NSViewRepresentable {
     let model: TrackpadModel
@@ -68,6 +129,8 @@ final class CanvasView: NSView {
     private let model: TrackpadModel
     var size = CGSize.zero
     private var isDragging = false
+    /// The control whose switch is pressed, and where.
+    private var turning: (item: ControlItem, start: CGPoint)?
 
     init(model: TrackpadModel) {
         self.model = model
@@ -113,22 +176,51 @@ final class CanvasView: NSView {
         return nil
     }
 
+    /// The control whose switch is there. Only the one under the pointer shows it.
+    private func turnButton(at point: CGPoint) -> ControlItem? {
+        guard let kind = model.pointed.value, kind.gesture != .press,
+            let item = model.items.first(where: { $0.kind == kind && $0.isPlaced && $0.look.value.tile == nil })
+        else { return nil }
+        return TurnButton.contains(point, on: item.look.value.frame(in: size, scale: 1)) ? item : nil
+    }
+
     override func mouseDown(with event: NSEvent) {
         let start = onTrackpad(event.locationInWindow)
-        guard let (item, edges) = target(at: start) else { return }
+        if let item = turnButton(at: start) {
+            turning = (item, start)
+            model.turnButton.set(.pressed)
+        } else if let (item, edges) = target(at: start) {
+            take(item, edges, at: start)
+        }
+    }
+
+    private func take(_ item: ControlItem, _ edges: PadArea.Edges, at start: CGPoint) {
         isDragging = true
         model.mover.take(item, edges, at: start)
         cursor(for: edges).set()
     }
 
     override func mouseDragged(with event: NSEvent) {
-        if isDragging { model.mover.move(to: onTrackpad(event.locationInWindow)) }
+        let point = onTrackpad(event.locationInWindow)
+        if let (item, start) = turning, hypot(point.x - start.x, point.y - start.y) > 3 {
+            // The switch is on a corner, which can still be dragged.
+            turning = nil
+            model.turnButton.set(.idle)
+            take(item, [.right, .top], at: start)
+        }
+        if isDragging { model.mover.move(to: point) }
     }
 
     override func mouseUp(with event: NSEvent) {
-        guard isDragging else { return }
-        isDragging = false
-        model.mover.letGo()
+        if let (item, _) = turning {
+            turning = nil
+            model.mover.turn(item)
+        } else if isDragging {
+            isDragging = false
+            model.mover.letGo()
+        } else {
+            return
+        }
         showCursor(at: event.locationInWindow)
     }
 
@@ -148,11 +240,17 @@ final class CanvasView: NSView {
         guard !isDragging else { return }
         NSCursor.arrow.set()
         model.pointed.set(nil)
+        model.turnButton.set(.idle)
     }
 
     /// Shows what a press on this point in the window would take hold of.
     func showCursor(at point: NSPoint) {
-        guard !isDragging else { return }
+        guard !isDragging, turning == nil else { return }
+        if turnButton(at: onTrackpad(point)) != nil {
+            NSCursor.arrow.set()
+            return model.turnButton.set(.pointed)
+        }
+        model.turnButton.set(.idle)
         let target = target(at: onTrackpad(point))
         (target.map { cursor(for: $0.edges) } ?? .arrow).set()
         model.pointed.set(target?.item.kind)

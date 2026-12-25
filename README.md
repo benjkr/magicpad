@@ -23,7 +23,8 @@ trackpad with its controls as plates of glass on top, and next to it a panel lik
 - Drag a control onto the trackpad to add it, or click it. Drag it off the trackpad to remove it.
 - Drag it anywhere on the trackpad, and drag its edges or corners to resize it. One you put down on another goes
   next to it, and gets smaller if there is little room.
-- If you make one taller than it is wide, you slide or swipe up and down on it instead of left and right.
+- If you make one taller than it is wide, you slide or swipe up and down on it instead of left and right. To choose that
+  yourself, point at it and click the small switch on its corner. It keeps its shape.
 - Changes apply when you let go and are remembered. **Reset Controls** brings back how it was at first.
 
 Click **Try** in that window to fill the screen and see your fingers live. The pointer hides and stays put
@@ -33,7 +34,7 @@ Good to know:
 
 - Right is more and left is less. The full length of a slider covers the whole range, however short it is. By default the level
   moves with your finger from wherever it is now. With **Jump to Finger Position** turned on in the menu, a slider acts as a
-  fixed scale: one end is 0% and the other 100%.
+  fixed scale: one end is 0% and the other 100%. If you turn a low, wide slider upright, your finger can go on past its end.
 - Pressing the volume plays or pauses whatever is playing: the volume bar in the popup folds up into a play or pause symbol,
   depending on what you just did. A press also mutes on Microphone, and turns Night Shift on or off.
 - Each swipe goes one further. If a control is narrow, a shorter swipe is enough. Many music apps first go back to the start of

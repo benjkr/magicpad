@@ -47,7 +47,8 @@ private struct LevelFill: View {
     /// Where the knob is, as a part of the plate, so that the light ends there.
     private func knob(at level: Double, in size: CGSize, _ isAcross: Bool) -> Double {
         let length = isAcross ? size.width : size.height
-        let track = SliderTrack(length: length, side: isAcross ? size.height : size.width, scale: scale)
+        let track = SliderTrack(
+            isAcross: isAcross, length: length, side: isAcross ? size.height : size.width, scale: scale)
         return 0.5 + track.place(of: level) / length
     }
 }

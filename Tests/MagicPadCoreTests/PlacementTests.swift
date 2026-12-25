@@ -62,6 +62,22 @@ final class PlacementTests: XCTestCase {
         }
     }
 
+    func testTurningKeepsItOnTheTrackpadAndFree() {
+        for _ in 0..<400 {
+            let controls = randomControls()
+            guard let control = controls.last, control.kind.gesture != .press else { continue }
+            let others = controls.dropLast().map(\.area)
+            guard let new = control.turned(around: others) else { continue }
+            XCTAssertEqual(new.axis, control.axis.other)
+            XCTAssertTrue(isFine(new.area, control.kind, around: others), "\(control) \(new) \(others)")
+            // Also when it is moved or resized after that.
+            for edges in [PadArea.Edges.all, .top, .left] {
+                let moved = new.dragged(edges, x: random(-1...1), y: random(-1...1), around: others).placed(around: others)
+                XCTAssertEqual(moved?.axis, new.axis)
+            }
+        }
+    }
+
     /// No place on a fine grid is nearer than the one that is found.
     func testFindsTheNearestPlace() {
         for _ in 0..<40 {

@@ -141,14 +141,27 @@ public struct Control: Equatable, Sendable {
 
     public var axis: PadAxis { area.axis }
 
+    var minSize: PadArea.Size {
+        kind.gesture != .press && area.turnedTo == .upright ? .minUpright : kind.minSize
+    }
+
     public func dragged(_ edges: PadArea.Edges, x: Double, y: Double, around others: [PadArea] = []) -> Control {
-        Control(kind, area: area.dragged(edges, x: x, y: y, around: others, atLeast: kind.minSize))
+        Control(kind, area: area.dragged(edges, x: x, y: y, around: others, atLeast: minSize))
     }
 
     /// In the nearest place that is free. If there is no room for it, it gets smaller. Nil if it doesn't
     /// even fit in its smallest size.
     public func placed(around others: [PadArea]) -> Control? {
-        area.fitted(around: others, atLeast: kind.minSize).map { Control(kind, area: $0) }
+        area.fitted(around: others, atLeast: minSize).map { Control(kind, area: $0) }
+    }
+
+    /// The same one, used up and down instead of left and right, or the other way around. It stays where it is, unless
+    /// it is too low for that and has to grow. Nil if there is no room to.
+    public func turned(around others: [PadArea]) -> Control? {
+        let turned = Control(kind, area: area.turned), size = area.size, min = turned.minSize
+        if size.width >= min.width - 1e-9, size.height >= min.height - 1e-9 { return turned }
+        let larger = PadArea.Size(width: max(size.width, min.width), height: max(size.height, min.height))
+        return Control(kind, area: turned.area.resized(to: larger)).placed(around: others)
     }
 
     // MARK: Saving

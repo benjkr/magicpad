@@ -1,12 +1,16 @@
 /// Turns finger movement on a control into a level, like the volume. Without movement, it may be a tap.
 public struct SlideGesture: PadGesture {
-    /// Where a slide has to start. Its full length covers the full range. On a tall
+    /// Where a slide has to start. Its full length covers the full range. On an upright
     /// one, up is more, and otherwise right.
     public var area: PadArea
 
     /// false: the level moves by as much as the finger does, starting from the current level.
     /// true: the level jumps to the finger, one end 0% and the other end 100%.
     public var jumpsToFinger: Bool
+
+    /// The shortest way through the full range, as a part of the trackpad's width. On a low control that was turned
+    /// upright, the finger goes on past its end, or else a tiny movement would change a lot.
+    private static let shortestWay = 0.15
 
     private struct Grip {
         var touchID: Int32
@@ -67,7 +71,7 @@ public struct SlideGesture: PadGesture {
         let length = range.upperBound - range.lowerBound
         let target = jumpsToFinger
             ? (position - range.lowerBound) / length
-            : current.level + (position - current.last) / length
+            : current.level + (position - current.last) / max(length, Self.shortestWay)
         current.level = min(max(target, 0), 1)
         current.last = position
         grip = current
