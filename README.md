@@ -2,29 +2,43 @@
 
 # MagicPad
 
-A Mac menu bar app that turns the top edge of the trackpad into a volume slider, and the part right under it
-into a place to swipe to the next or previous song. You can move both anywhere on the trackpad.
+A Mac menu bar app that puts controls on your trackpad: slide along the top edge to change the volume, or swipe
+under it to change songs. More than a dozen other controls can join them, wherever you want them.
 
-Hold the **right Option** key and slide one finger along the top edge: right is louder, left is quieter.
-Sliding the full width covers the whole range. Press or tap once instead of sliding to play or pause
-whatever is playing: the volume bar in the popup folds up into a play or pause symbol, depending on what you
-just did. Without the key, the trackpad works as usual.
+Hold the **right Option** key and use a control with one finger. Without the key, the trackpad works as usual.
 
-To change songs, hold right Option and swipe in the area right under that: from left to right for the next song,
-from right to left for the previous one. Each swipe skips one song. If you make the area narrow, a shorter swipe is enough. Many music apps first go back to the start of
-the current song, like with the key on the keyboard.
+## Controls
 
-By default the volume moves with your finger from wherever it is now. With **Jump to Finger Position**
-turned on in the menu, the edge acts as a fixed scale: far left is 0% and far right is 100%.
+Every control is used in one of three ways, and looks like it: a slider with a knob, cards to swipe through, or a key to press.
 
-To see or change where the areas are, choose **Trackpad Areas…** in the menu. The window shows your trackpad with
-the volume area and the song area as plates of glass on top. Drag them anywhere on the trackpad, and drag their
-edges or corners to resize them. An area you put down on the other one goes next to it. The full width of the volume
-area always covers the whole volume range. Changes apply when you let go and are remembered. **Reset Areas** puts
-both back.
+| | |
+|---|---|
+| **Slide** to change a level | Volume, Brightness, Keyboard Light, Microphone, Night Shift, Scrubber (the place in a song or video) |
+| **Swipe** for the next or previous one | Songs, Switch Apps, Sound Output |
+| **Press** or tap for one thing | Play or Pause, Mute Sound, Mute Mic, Dark Mode, Keep Awake, Lock Screen, Display Off, Mission Control, Show Desktop, Screenshot |
+
+Volume and Songs are there from the start. Choose **Arrange Controls…** in the menu to change that. The window shows your
+trackpad with its controls as plates of glass on top, and all the others on a shelf below it, which works like the Dock:
+
+- Drag a control onto the trackpad to add it, or click it. Drag it off the trackpad to remove it.
+- Drag it anywhere on the trackpad, and drag its edges or corners to resize it. One you put down on another goes
+  next to it, and gets smaller if there is little room.
+- If you make one taller than it is wide, you slide or swipe up and down on it instead of left and right.
+- Changes apply when you let go and are remembered. **Reset Controls** brings back how it was at first.
 
 Click **Try** in that window to fill the screen and see your fingers live. The pointer hides and stays put
 until you press **Esc** or switch to another app. Right Option still works as usual meanwhile.
+
+Good to know:
+
+- Right is more and left is less. The full length of a slider covers the whole range, however short it is. By default the level
+  moves with your finger from wherever it is now. With **Jump to Finger Position** turned on in the menu, a slider acts as a
+  fixed scale: one end is 0% and the other 100%.
+- Pressing the volume plays or pauses whatever is playing: the volume bar in the popup folds up into a play or pause symbol,
+  depending on what you just did. A press also mutes on Microphone, and turns Night Shift on or off.
+- Each swipe goes one further. If a control is narrow, a shorter swipe is enough. Many music apps first go back to the start of
+  the current song, like with the key on the keyboard.
+- What your Mac doesn't have, like a light under the keys, says so when you use it.
 
 ## Install
 
@@ -59,7 +73,7 @@ bash build-run.sh --debug
 ```
 
 It prints how many trackpads it found, whether it sees the key, and each finger's position
-(`y` is above 0.8 in the standard volume area).
+(`y` is above 0.8 on the volume, unless you moved it).
 
 ## How it works
 
@@ -71,4 +85,4 @@ It prints how many trackpads it found, whether it sees the key, and each finger'
 - The glass shows the windows behind it live, without recording the screen. The soft blur uses a private
   layer type, and falls back to a standard material if a macOS update removes it.
 - It is designed not to need the Accessibility permission.
-- The slide logic is in `Sources/MagicPadCore`. Test it with `swift test` (needs Xcode on a Mac, and also runs on Linux).
+- The gestures are in `Sources/MagicPadCore`, and controls share them. Test it with `swift test` (needs Xcode on a Mac, and also runs on Linux).

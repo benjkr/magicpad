@@ -1,20 +1,20 @@
 import XCTest
 @testable import MagicPadCore
 
-final class VolumeStripTests: XCTestCase {
-    private var strip = VolumeStrip()
+final class SlideGestureTests: XCTestCase {
+    private var gesture = SlideGesture()
     private var volume = 0.5
     private var time = 0.0
 
     override func setUp() {
-        strip = VolumeStrip()
+        gesture = SlideGesture()
         volume = 0.5
     }
 
     @discardableResult
-    private func frame(_ touches: [Touch], held: Bool = true, after: Double = 0.01) -> VolumeStrip.Event? {
+    private func frame(_ touches: [Touch], held: Bool = true, after: Double = 0.01) -> GestureEvent? {
         time += after
-        let event = strip.update(touches: touches, triggerHeld: held, time: time, volume: { volume })
+        let event = gesture.update(touches: touches, triggerHeld: held, time: time, level: { volume })
         if case .changed(let level) = event { volume = level }
         return event
     }
@@ -48,18 +48,18 @@ final class VolumeStripTests: XCTestCase {
     func testDoesNothingWithoutTheKey() {
         XCTAssertNil(frame([finger(0.2)], held: false))
         XCTAssertNil(frame([finger(0.8)], held: false))
-        XCTAssertFalse(strip.isActive)
+        XCTAssertFalse((gesture.touchID != nil))
     }
 
-    func testDoesNothingBelowTheStrip() {
+    func testDoesNothingBelowTheSlider() {
         XCTAssertNil(frame([finger(0.2, y: 0.5)]))
         XCTAssertNil(frame([finger(0.8, y: 0.5)]))
-        XCTAssertFalse(strip.isActive)
+        XCTAssertFalse((gesture.touchID != nil))
     }
 
-    func testTwoFingersInTheStripDoNotStartASlide() {
+    func testTwoFingersInTheSliderDoNotStartASlide() {
         XCTAssertNil(frame([finger(0.3), finger(0.6, id: 2)]))
-        XCTAssertFalse(strip.isActive)
+        XCTAssertFalse((gesture.touchID != nil))
     }
 
     func testTouchingAndRestingChangesNothing() {
@@ -72,16 +72,16 @@ final class VolumeStripTests: XCTestCase {
     func testTheVolumeMovesInTheSameFrameTheSlideStarts() {
         frame([finger(0.4)])
         frame([finger(0.46)])
-        XCTAssertEqual(volume, 0.5 + (0.06 - VolumeStrip.deadZone) / 0.9, accuracy: 0.001)
+        XCTAssertEqual(volume, 0.5 + (0.06 - Tap.deadZone) / 0.9, accuracy: 0.001)
         frame([])
         volume = 0.5
-        strip.jumpsToFinger = true
+        gesture.jumpsToFinger = true
         frame([finger(0.4)])
         frame([finger(0.32)])
         XCTAssertEqual(volume, 0.3, accuracy: 0.001)
     }
 
-    func testDriftingOutOfTheStripKeepsSliding() {
+    func testDriftingOutOfTheSliderKeepsSliding() {
         frame([finger(0.4)])
         frame([finger(0.42, y: 0.7)])
         XCTAssertNotNil(frame([finger(0.5, y: 0.5)]))
@@ -103,20 +103,20 @@ final class VolumeStripTests: XCTestCase {
     }
 
     func testReportsTheSlidingFingerAndLevel() {
-        XCTAssertNil(strip.touchID)
+        XCTAssertNil(gesture.touchID)
         frame([finger(0.1, y: 0.2, id: 9), finger(0.4, id: 3)])
-        XCTAssertEqual(strip.touchID, 3)
-        XCTAssertEqual(strip.level, 0.5)
+        XCTAssertEqual(gesture.touchID, 3)
+        XCTAssertEqual(gesture.level, 0.5)
         frame([])
-        XCTAssertNil(strip.touchID)
-        XCTAssertNil(strip.level)
+        XCTAssertNil(gesture.touchID)
+        XCTAssertNil(gesture.level)
     }
 
     func testLiftingAfterASlideIsNotATap() {
         frame([finger(0.4)])
         frame([finger(0.5)])
         XCTAssertEqual(frame([]), .ended(wasTap: false))
-        XCTAssertFalse(strip.isActive)
+        XCTAssertFalse((gesture.touchID != nil))
     }
 
     func testABriefTouchIsATap() {
@@ -131,12 +131,10 @@ final class VolumeStripTests: XCTestCase {
         XCTAssertEqual(frame([], after: 0.5), .ended(wasTap: false))
         frame([finger(0.5)])
         XCTAssertEqual(frame([finger(0.5)], held: false), .ended(wasTap: false))
-        frame([finger(0.5)])
-        XCTAssertEqual(strip.cancel(), .ended(wasTap: false))
     }
 
     func testJumpModeLeavesTheVolumeAloneForATap() {
-        strip.jumpsToFinger = true
+        gesture.jumpsToFinger = true
         frame([finger(0.9)])
         frame([finger(0.9)], after: 0.1)
         XCTAssertEqual(frame([]), .ended(wasTap: true))
@@ -144,7 +142,7 @@ final class VolumeStripTests: XCTestCase {
     }
 
     func testJumpModeFollowsFingerPosition() {
-        strip.jumpsToFinger = true
+        gesture.jumpsToFinger = true
         XCTAssertEqual(frame([finger(0.95)]), .began)
         frame([finger(0.95)], after: 0.4)
         frame([finger(0.95)])

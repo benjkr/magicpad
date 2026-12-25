@@ -2,11 +2,11 @@ import AppKit
 import MagicPadCore
 import SwiftUI
 
-/// Shows the areas on a picture of the trackpad, where they can be moved and resized.
+/// Shows the controls on a picture of the trackpad, where they can be moved, resized, added and removed.
 /// Practicing grows the window to the full screen, shows the fingers live and hides the
 /// pointer, until Esc is pressed.
 @MainActor
-final class TrackpadAreaWindow {
+final class ControlsWindow {
     /// Called with true when practicing starts and false when it stops.
     var onPractice: ((Bool) -> Void)?
 
@@ -24,11 +24,11 @@ final class TrackpadAreaWindow {
 
     init(model: TrackpadModel) {
         self.model = model
-        let frame = NSRect(origin: .zero, size: SceneLayout.windowSize)
+        let frame = NSRect(origin: .zero, size: WindowLayout.window)
         window = GlassWindow(
             contentRect: frame, styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered, defer: true)
-        window.title = "Trackpad Areas"
+        window.title = "Controls"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isOpaque = false
@@ -84,7 +84,27 @@ final class TrackpadAreaWindow {
         updatePosition()
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
+        updateLevels()
+        #if DEV_BUILD
+        // Tells tests where everything is on the screen.
+        let layout = SceneLayout(model: model), pad = layout.smallPad
+        let center = layout.inWindow(layout.smallPadCenter), buttons = layout.inWindow(WindowLayout.buttons)
+        print("pad \(center.x - pad.width / 2) \(center.y - pad.height / 2) \(pad.width) \(pad.height)")
+        print("window \(model.windowOrigin.x) \(model.windowOrigin.y)")
+        print("buttons \(buttons.x) \(buttons.y)")
+        #endif
     }
+
+    /// Keeps the knobs of the sliders where the levels are, for as long as the window is open.
+    private func updateLevels() {
+        nextUpdate?.cancel()
+        guard window.isVisible else { return }
+        model.items.forEach { $0.updateLevel() }
+        let next = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.updateLevels() } }
+        nextUpdate = next
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: next)
+    }
+    private var nextUpdate: DispatchWorkItem?
 
     // MARK: Practicing
 
@@ -176,6 +196,9 @@ final class TrackpadAreaWindow {
         model.setSlide(slide)
     }
 
+    /// Also when the trackpad went quiet and reports no fingers.
+    func slideEnded() { model.setSlide(nil) }
+
     /// Forgets the fingers, for when the trackpad restarts and won't report them lifting.
     func clear() {
         model.setTouches([])
@@ -215,10 +238,6 @@ final class TrackpadModel: ObservableObject {
     @Published var trackpadSize = CGSize(width: 16, height: 10)
     let touches = Live<[Touch]>([])
     let slidingFinger = Live<Int32?>(nil)
-    /// How far a slide has turned the volume, or nil without one.
-    let level = Live<Double?>(nil)
-    /// What a swipe has skipped to, until the finger lifts.
-    let skip = Live<Skip?>(nil)
     let activity = Live(Activity.idle)
 
     /// What the text is about.
@@ -226,13 +245,13 @@ final class TrackpadModel: ObservableObject {
         /// No fingers on the trackpad.
         case idle
         case outside
-        case onVolume
-        case onSongs
+        case on(ControlKind)
         case severalFingers
-        /// The volume in percent, or nil when the output has no volume control.
-        case sliding(percent: Int?)
-        /// Nil until it has skipped a song.
-        case swiping(Skip?)
+        /// The level in percent, or nil when this Mac can't change it.
+        case sliding(ControlKind, percent: Int?)
+        /// Nil until it has skipped something.
+        case swiping(ControlKind, Skip?)
+        case pressing(ControlKind)
     }
 
     @Published var hasTrackpad = true
@@ -242,15 +261,50 @@ final class TrackpadModel: ObservableObject {
     /// Top-left corner of the window on the screen, with y running down.
     @Published var windowOrigin = CGPoint.zero
     @Published var screenSize = CGSize(width: 1440, height: 900)
-    let volume: PadItem
-    let songs: PadItem
-    /// The last one is on top.
-    var items: [PadItem] { [songs, volume] }
     var onPractice: (() -> Void)?
 
-    init(volume: PadItem, songs: PadItem) {
-        self.volume = volume
-        self.songs = songs
+    /// The controls on the trackpad, and those that are on their way there or back. The last one is on top.
+    @Published private(set) var items: [ControlItem]
+    /// Whether they are different from how they were at first.
+    let isCustom: Live<Bool>
+    /// The control under the pointer, on the trackpad or in the arsenal.
+    let pointed = Live<ControlKind?>(nil)
+    /// Where the pointer is on the shelf of the arsenal, from its left end.
+    let shelfPointer = Live<CGFloat?>(nil)
+    private(set) lazy var mover = ControlMover(model: self)
+    /// Called when a control was moved, resized, added or removed.
+    var onChange: (([Control]) -> Void)?
+
+    init(controls: [Control]) {
+        items = controls.map { ControlItem($0) }
+        isCustom = Live(!Self.isStandard(controls))
+    }
+
+    private static func isStandard(_ controls: [Control]) -> Bool {
+        Control.save(controls) == Control.save(Control.standard)
+    }
+
+    /// The controls on the trackpad.
+    var controls: [Control] { items.filter(\.isPlaced).map(\.control) }
+
+    /// Whether a control is on the trackpad or on its way there. The others are in the arsenal.
+    func has(_ kind: ControlKind) -> Bool {
+        items.contains { $0.kind == kind && !$0.isLeaving }
+    }
+
+    func add(_ item: ControlItem) {
+        items.removeAll { $0.kind == item.kind }
+        items.append(item)
+        item.updateLevel()
+    }
+
+    func drop(_ item: ControlItem) { items.removeAll { $0 === item } }
+
+    func controlsChanged() {
+        // Whether one is placed isn't published by itself.
+        objectWillChange.send()
+        isCustom.set(!Self.isStandard(controls))
+        onChange?(controls)
     }
 
     /// For what lights up in a plate. White hardly shows in the light window, but does on the dimmed screen.
@@ -264,33 +318,37 @@ final class TrackpadModel: ObservableObject {
     }
 
     func setSlide(_ slide: SlideTracker.Slide?) {
-        action = slide?.action
+        self.slide = slide
         slidingFinger.set(slide?.touchID)
-        if case .volume(let level) = action { self.level.set(level) } else { level.set(nil) }
-        if case .song(let skip) = action { self.skip.set(skip) } else { skip.set(nil) }
+        for item in items {
+            let isTouched = item.kind == slide?.kind
+            item.show(isTouched ? slide?.progress : nil, isTouched: isTouched)
+        }
         updateActivity()
     }
 
-    private var action: SlideTracker.Slide.Action?
+    private var slide: SlideTracker.Slide?
 
     private func updateActivity() {
         activity.set(currentActivity)
     }
 
     private var currentActivity: Activity {
-        switch action {
-        case .volume(let level): return .sliding(percent: level.map { Int(($0 * 100).rounded()) })
-        case .song(let skip): return .swiping(skip)
-        case nil: break
+        if let slide {
+            switch slide.progress {
+            case .slide(let level): return .sliding(slide.kind, percent: Int((level * 100).rounded()))
+            case .swipe(let skip): return .swiping(slide.kind, skip)
+            case .press: return .pressing(slide.kind)
+            case nil: return .sliding(slide.kind, percent: nil)
+            }
         }
         let touches = touches.value
         if touches.isEmpty { return .idle }
-        // The same order as in `SlideTracker`: what overlaps belongs to the volume.
-        let onVolume = touches.filter(volume.area.contains).count
-        let onSongs = touches.filter(songs.area.contains).count
-        if onVolume == 1 { return .onVolume }
-        if onSongs == 1 { return .onSongs }
-        return onVolume + onSongs == 0 ? .outside : .severalFingers
+        let used = controls.map { control in (control.kind, touches.filter(control.area.contains)) }
+        // Like in `ControlBoard`, the highest finger goes first.
+        let single = used.filter { $0.1.count == 1 }.max { $0.1[0].y < $1.1[0].y }
+        if let single { return .on(single.0) }
+        return used.contains { $0.1.count > 1 } ? .severalFingers : .outside
     }
 
     /// The largest size with the trackpad's proportions that fits.
@@ -299,34 +357,60 @@ final class TrackpadModel: ObservableObject {
         return CGSize(width: trackpadSize.width * scale, height: trackpadSize.height * scale)
     }
 
+    private func axis(of kind: ControlKind) -> PadAxis {
+        items.first { $0.kind == kind }?.area.axis ?? .across
+    }
+
     var guidance: (title: String, detail: String) {
-        if case .sliding(let percent) = activity.value {
-            guard let percent else {
-                return ("No Volume Control", "The volume of this output can't be changed from the Mac.")
-            }
+        switch activity.value {
+        case .sliding(let kind, let percent):
+            guard let percent else { return (kind.missing.text, "This Mac or what is connected to it doesn't offer it.") }
             return ("\(percent)%", "Lift your finger or let go of the key to finish.")
-        }
-        if case .swiping(let skip) = activity.value {
-            switch skip {
-            case .next: return ("Next Song", "Lift your finger to swipe again.")
-            case .previous: return ("Previous Song", "Lift your finger to swipe again.")
-            case nil: return ("Swipe Left or Right", Self.swipeHint)
-            }
+        case .swiping(.songs, let skip?):
+            return (skip == .next ? "Next Song" : "Previous Song", "Lift your finger to swipe again.")
+        case .swiping(_, let skip?): return (skip == .next ? "Next" : "Previous", "Lift your finger to swipe again.")
+        case .swiping(let kind, nil):
+            return (kind.gesture.instruction(axis(of: kind)), kind.hint(axis(of: kind)))
+        case .pressing(let kind): return (kind.title, "Lift your finger to do it.")
+        default: break
         }
         guard hasTrackpad else {
             return ("No Trackpad Found", "Connect a trackpad to use MagicPad.")
         }
         guard isPracticing else {
-            return ("Volume and Songs", "Drag an area to move it, or drag its edges to resize it.")
+            switch mover.drag.value {
+            case .adding(let kind, isOff: true): return (kind.title, "Drag it onto the trackpad.")
+            case .moving(let kind, isOff: true): return ("Remove \(kind.title)", "Let go to put it back with the others.")
+            case .adding(let kind, _), .moving(let kind, _): return (kind.title, "Let go where you want it.")
+            case .noRoom(let kind): return ("No Room for \(kind.title)", "Remove a control or make one smaller first.")
+            case nil: break
+            }
+            if let kind = pointed.value {
+                let axis = axis(of: kind)
+                // The shelf already says its name.
+                return (!has(kind) ? kind.gesture.instruction(axis) : kind.title, kind.hint(axis))
+            }
+            return ("Your Controls", "Drag controls onto the trackpad, or off it to remove them.")
         }
         switch activity.value {
-        case .outside: return ("Move Into an Area", "The dot in the middle of your finger has to be inside it.")
-        case .onVolume: return ("Hold Right Option and Slide", "Or press once to play or pause.")
-        case .onSongs: return ("Hold Right Option and Swipe", Self.swipeHint)
-        case .severalFingers: return ("Use One Finger", "Slides and swipes start with a single finger in an area.")
+        case .outside: return ("Touch a Control", "The dot in the middle of your finger has to be inside it.")
+        case .on(let kind): return ("Hold Right Option and \(kind.gesture.verb)", kind.hint(axis(of: kind)))
+        case .severalFingers: return ("Use One Finger", "Every control is used with a single finger.")
         default: return ("Touch the Trackpad", "Your fingers show up here.")
         }
     }
+}
 
-    private static let swipeHint = "Right for the next song, left for the previous one."
+private extension GestureKind {
+    func instruction(_ axis: PadAxis) -> String {
+        self == .press ? verb : "\(verb) \(axis == .across ? "Left or Right" : "Up or Down")"
+    }
+
+    var verb: String {
+        switch self {
+        case .slide: return "Slide"
+        case .swipe: return "Swipe"
+        case .press: return "Press"
+        }
+    }
 }

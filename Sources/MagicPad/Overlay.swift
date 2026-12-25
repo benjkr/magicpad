@@ -7,8 +7,9 @@ import SwiftUI
 @MainActor
 final class Overlay: NSObject {
     enum Content {
-        case volume(Double)
-        case noVolumeControl
+        case level(ControlKind, Double)
+        /// Anything else that was done.
+        case message(Readout)
         /// Something was just played or paused. `isPlaying` is nil when macOS doesn't tell which, and
         /// `volume` when the output has no volume control.
         case playback(isPlaying: Bool?, volume: Double?)
@@ -64,22 +65,26 @@ final class Overlay: NSObject {
             model.isAnimated = false
         }
         if model.skip != skip { model.skip = skip }
+        var message: Readout?
+        if case .message(let readout) = content { message = readout }
+        let wasMessage = model.message != nil
+        if model.message != message { model.message = message }
+        if wasMessage { model.isAnimated = false }
         switch content {
-        case .volume(let level):
-            showVolume(level)
+        case .level(let kind, let level):
+            showLevel(level, of: kind)
             showSymbol(nil)
-        case .noVolumeControl:
-            showVolume(nil)
+        case .message:
             showSymbol(nil)
         case .playback(let isPlaying, let volume):
-            showVolume(volume)
+            if let volume { showLevel(volume, of: .volume) }
             let symbol = isPlaying.map { $0 ? PlaybackSymbol.play : .pause } ?? .either
             nextSymbol = symbol
-            if model.isShown, !wasSkip {
+            if model.isShown, !wasSkip, !wasMessage {
                 showSymbol(symbol)
             } else {
                 // Starts as the volume, or else as what it was, so that you see it change.
-                showSymbol(volume == nil || wasSkip ? symbol.opposite : nil)
+                showSymbol(volume == nil || wasSkip || wasMessage ? symbol.opposite : nil)
                 perform(#selector(showNextSymbol), with: nil, afterDelay: 0.05)
             }
         case .skip:
@@ -93,10 +98,11 @@ final class Overlay: NSObject {
         if !model.isShown { model.isShown = true }
     }
 
-    private func showVolume(_ level: Double?) {
-        if let level { bar.level = level }
-        let waves = level.map { Int(($0 * 3).rounded(.up)) }
-        if model.waves != waves { model.waves = waves }
+    private func showLevel(_ level: Double, of kind: ControlKind) {
+        bar.level = level
+        let symbol = kind.symbol(level: level)
+        if model.levelSymbol != symbol.name { model.levelSymbol = symbol.name }
+        if model.amount != symbol.amount { model.amount = symbol.amount }
     }
 
     private func showSymbol(_ symbol: PlaybackSymbol?) {
@@ -141,8 +147,12 @@ final class Overlay: NSObject {
 
 @MainActor
 private final class OverlayModel: ObservableObject {
-    /// How many of the speaker's three waves are lit, or nil when the output has no volume control.
-    @Published var waves: Int? = 0
+    /// Says which level the bar shows.
+    @Published var levelSymbol = "speaker.wave.3.fill"
+    /// How much of that symbol is lit, like the waves of the speaker.
+    @Published var amount = 0.0
+    /// Shown instead of the bar.
+    @Published var message: Readout?
     /// Only there after playing or pausing.
     @Published var symbol: PlaybackSymbol?
     /// Whether the next change is animated.
@@ -196,8 +206,9 @@ private struct OverlayView: View {
                 .frame(width: Self.symbolWidth, height: VolumeBar.popupSize.height)
                 .panelGlass(in: Capsule())
                 .overlay(GlassRim(shape: Capsule()))
-        } else if model.waves == nil, model.symbol == nil {
-            Label("No Volume Control", systemImage: "speaker.slash.fill")
+        } else if let message = model.message {
+            Label(message.text, systemImage: message.symbol)
+                .lineLimit(1)
                 .padding(.horizontal, 20)
                 .frame(height: VolumeBar.popupSize.height)
                 .panelGlass(in: Capsule())
@@ -207,7 +218,7 @@ private struct OverlayView: View {
         }
     }
 
-    /// The volume. After playing or pausing, its bar folds up into the symbol, and the glass
+    /// The volume, or another level. After playing or pausing, its bar folds up into the symbol, and the glass
     /// closes around that. Only the glass changes its size: what is in it stays in place.
     private var volume: some View {
         let isFolded = model.symbol != nil
@@ -225,12 +236,9 @@ private struct OverlayView: View {
     }
 
     private func contents(isFolded: Bool) -> some View {
-        let waves = model.waves ?? 0
-        return VolumeBarView(bar: bar)
+        VolumeBarView(bar: bar)
             .overlay(alignment: .leading) {
-                Image(
-                    systemName: waves == 0 ? "speaker.slash.fill" : "speaker.wave.3.fill",
-                    variableValue: Double(waves) / 3)
+                Image(systemName: model.levelSymbol, variableValue: model.amount)
                     .font(.system(size: 16, weight: .medium))
                     .frame(width: 26)
                     .padding(.leading, 17)

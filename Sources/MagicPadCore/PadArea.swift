@@ -1,4 +1,4 @@
-/// A rectangle on the trackpad where fingers do something, like the volume area. It can be anywhere.
+/// A rectangle on the trackpad where fingers do something, like the volume control. It can be anywhere.
 /// Values run 0...1 from the bottom-left corner, like `Touch`.
 public struct PadArea: Equatable, Sendable {
     public struct Edges: OptionSet, Sendable {
@@ -12,13 +12,24 @@ public struct PadArea: Equatable, Sendable {
         public static let all: Edges = [.left, .right, .bottom, .top]
     }
 
-    /// Where the volume area is until the user moves it: along the top edge.
+    public struct Size: Equatable, Sendable {
+        public var width: Double
+        public var height: Double
+
+        public init(width: Double, height: Double) {
+            self.width = width
+            self.height = height
+        }
+
+        /// The smallest that slides and swipes still work on.
+        public static let minForSlides = Size(width: 0.2, height: 0.08)
+    }
+
+    /// Where the volume control is until the user moves it: along the top edge.
     public static let standardVolume = PadArea(left: 0, right: 1, bottom: 0.80, top: 1)
-    /// Where the song area is until the user moves it: right under the volume area, where the same finger
+    /// Where the song control is until the user moves it: right under the volume control, where the same finger
     /// reaches it, and away from a palm or thumb that rests on the lower half.
     public static let standardSongs = PadArea(left: 0, right: 1, bottom: 0.50, top: 0.75)
-    static let minWidth = 0.2
-    static let minHeight = 0.08
 
     public private(set) var left: Double
     public private(set) var right: Double
@@ -32,10 +43,21 @@ public struct PadArea: Equatable, Sendable {
         self.top = top
     }
 
+    public init(x: Double, y: Double, size: Size) {
+        self.init(
+            left: x - size.width / 2, right: x + size.width / 2,
+            bottom: y - size.height / 2, top: y + size.height / 2)
+    }
+
+    /// The way fingers move on it goes by its shape.
+    public var axis: PadAxis { PadAxis.upright.length(of: self) > PadAxis.across.length(of: self) ? .upright : .across }
+
+    public var size: Size { Size(width: right - left, height: top - bottom) }
+
     /// The area after dragging some of its edges, as far as they can go without leaving the trackpad
     /// or making it too small. Dragging all of them moves the area and keeps its size.
     /// Edges also stop at the other areas. Moving can go over them, see `clear(of:)`.
-    public func dragged(_ edges: Edges, x: Double, y: Double, around others: [PadArea] = []) -> PadArea {
+    public func dragged(_ edges: Edges, x: Double, y: Double, around others: [PadArea] = [], atLeast min: Size = .minForSlides) -> PadArea {
         var area = self
         if edges == .all {
             (area.left, area.right) = Self.shift(left, right, by: x)
@@ -48,16 +70,16 @@ public struct PadArea: Equatable, Sendable {
             let beside = others.filter { $0.bottom < top - Self.tolerance && $0.top > bottom + Self.tolerance }
             let low = beside.map(\.right).filter { $0 <= left + Self.tolerance }.max() ?? 0
             let high = beside.map(\.left).filter { $0 >= right - Self.tolerance }.min() ?? 1
-            if edges.contains(.left) { area.left = min(max(left + x, low), right - Self.minWidth) }
-            if edges.contains(.right) { area.right = max(min(right + x, high), left + Self.minWidth) }
+            if edges.contains(.left) { area.left = Swift.min(max(left + x, low), right - min.width) }
+            if edges.contains(.right) { area.right = max(Swift.min(right + x, high), left + min.width) }
         }
         if edges.contains(.bottom) || edges.contains(.top) {
             // For a corner, this has to go by where its sides are now.
             let inLine = others.filter { $0.left < area.right - Self.tolerance && $0.right > area.left + Self.tolerance }
             let low = inLine.map(\.top).filter { $0 <= bottom + Self.tolerance }.max() ?? 0
             let high = inLine.map(\.bottom).filter { $0 >= top - Self.tolerance }.min() ?? 1
-            if edges.contains(.bottom) { area.bottom = min(max(bottom + y, low), top - Self.minHeight) }
-            if edges.contains(.top) { area.top = max(min(top + y, high), bottom + Self.minHeight) }
+            if edges.contains(.bottom) { area.bottom = Swift.min(max(bottom + y, low), top - min.height) }
+            if edges.contains(.top) { area.top = max(Swift.min(top + y, high), bottom + min.height) }
         }
         return area
     }
@@ -94,8 +116,7 @@ public struct PadArea: Equatable, Sendable {
             up.map { y in PadArea(left: x.low, right: x.high, bottom: y.low, top: y.high) }
         }
         let distance = { (place: PadArea) -> Double in
-            // Trackpads are about 1.6 times as wide as they are high.
-            let x = (place.left - left) * 1.6
+            let x = (place.left - left) * PadAxis.proportion
             let y = place.bottom - bottom
             return x * x + y * y
         }
@@ -104,8 +125,23 @@ public struct PadArea: Equatable, Sendable {
             .min { distance($0) < distance($1) }
     }
 
+    /// The nearest free place, in a smaller size if it only fits like that. Nil if there is no room at all.
+    func fitted(around others: [PadArea], atLeast min: Size) -> PadArea? {
+        if let place = clear(of: others) { return place }
+        // Along the way it keeps its proportions until one side is as small as it can be.
+        for share in stride(from: 0.9, to: -0.05, by: -0.1) {
+            let smaller = Size(width: max(size.width * share, min.width), height: max(size.height * share, min.height))
+            let area = PadArea(x: (left + right) / 2, y: (bottom + top) / 2, size: smaller).onTrackpad
+            if let place = area.clear(of: others) { return place }
+        }
+        return nil
+    }
+
+    /// Moved to the trackpad if it is over its edge.
+    private var onTrackpad: PadArea { dragged(.all, x: 0, y: 0) }
+
     public func contains(_ touch: Touch) -> Bool {
-        touch.x >= left && touch.x <= right && touch.y >= bottom && (touch.y <= top || top == 1)
+        touch.x >= left && touch.x <= right && touch.y >= bottom && (touch.y <= top || top > 1 - Self.tolerance)
     }
 
     // MARK: Saving
