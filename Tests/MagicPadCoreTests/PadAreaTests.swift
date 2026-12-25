@@ -18,8 +18,8 @@ final class PadAreaTests: XCTestCase {
     func testAreaCannotBecomeTooSmall() {
         for (edges, x, y) in [(PadArea.Edges([.left, .bottom]), 2.0, 2.0), (PadArea.Edges([.right, .top]), -2.0, -2.0)] {
             let area = middle.dragged(edges, x: x, y: y)
-            XCTAssertEqual(area.right - area.left, PadArea.minWidth, accuracy: 0.0001)
-            XCTAssertEqual(area.top - area.bottom, PadArea.minHeight, accuracy: 0.0001)
+            XCTAssertEqual(area.right - area.left, PadArea.Size.minForSlides.width, accuracy: 0.0001)
+            XCTAssertEqual(area.top - area.bottom, PadArea.Size.minForSlides.height, accuracy: 0.0001)
         }
     }
 
@@ -73,23 +73,50 @@ final class PadAreaTests: XCTestCase {
     }
 
     func testSlidesOnlyStartInsideACustomArea() {
-        var strip = VolumeStrip()
-        strip.area = PadArea(left: 0.2, right: 0.8, bottom: 0.3, top: 0.6)
+        var gesture = SlideGesture()
+        gesture.area = PadArea(left: 0.2, right: 0.8, bottom: 0.3, top: 0.6)
         for outside in [Touch(id: 1, x: 0.1, y: 0.5), Touch(id: 1, x: 0.9, y: 0.5),
                         Touch(id: 1, x: 0.5, y: 0.2), Touch(id: 1, x: 0.5, y: 0.7)] {
-            XCTAssertNil(strip.update(touches: [outside], triggerHeld: true, time: 0, volume: { 0.5 }))
+            XCTAssertNil(gesture.update(touches: [outside], triggerHeld: true, time: 0, level: { 0.5 }))
         }
         let inside = Touch(id: 1, x: 0.5, y: 0.45)
-        XCTAssertEqual(strip.update(touches: [inside], triggerHeld: true, time: 0, volume: { 0.5 }), .began)
+        XCTAssertEqual(gesture.update(touches: [inside], triggerHeld: true, time: 0, level: { 0.5 }), .began)
     }
 
     func testANarrowAreaStillCoversTheWholeRange() {
-        var strip = VolumeStrip()
-        strip.area = PadArea(left: 0.3, right: 0.7, bottom: 0.4, top: 0.6)
+        var gesture = SlideGesture()
+        gesture.area = PadArea(left: 0.3, right: 0.7, bottom: 0.4, top: 0.6)
         for step in 0...100 {
             let touch = Touch(id: 1, x: 0.3 + 0.41 * Double(step) / 100, y: 0.5)
-            _ = strip.update(touches: [touch], triggerHeld: true, time: 0, volume: { 0 })
+            _ = gesture.update(touches: [touch], triggerHeld: true, time: 0, level: { 0 })
         }
-        XCTAssertGreaterThan(strip.level ?? 0, 0.98)
+        XCTAssertGreaterThan(gesture.level ?? 0, 0.98)
+    }
+
+    func testATallAreaSlidesUpAndDown() {
+        var gesture = SlideGesture()
+        gesture.area = PadArea(left: 0.4, right: 0.6, bottom: 0, top: 1)
+        XCTAssertEqual(gesture.area.axis, .upright)
+        for step in 0...100 {
+            let touch = Touch(id: 1, x: 0.5, y: 0.05 + 0.9 * Double(step) / 100)
+            _ = gesture.update(touches: [touch], triggerHeld: true, time: 0, level: { 0 })
+        }
+        XCTAssertGreaterThan(gesture.level ?? 0, 0.98)
+        // Sideways changes nothing.
+        let level = gesture.level
+        _ = gesture.update(touches: [Touch(id: 1, x: 0.1, y: 0.95)], triggerHeld: true, time: 0, level: { 0 })
+        XCTAssertEqual(gesture.level ?? 0, level ?? 1, accuracy: 0.0001)
+    }
+
+    func testGetsSmallerWhereItWouldNotFit() {
+        let above = PadArea(left: 0, right: 1, bottom: 0.5, top: 1)
+        let below = PadArea(left: 0, right: 0.8, bottom: 0, top: 0.5)
+        let button = Control(.lockScreen, x: 0.5, y: 0.5)
+        XCTAssertEqual(button.placed(around: []), button)
+        XCTAssertEqual(button.placed(around: [above, below])?.area.size.width ?? 0, button.area.size.width, accuracy: 0.0001)
+        let slider = Control(.brightness, x: 0.5, y: 0.5).placed(around: [above, below])
+        XCTAssertEqual(slider?.area.left ?? 0, 0.8, accuracy: 0.0001)
+        XCTAssertFalse(slider?.area.overlaps(above) ?? true)
+        XCTAssertNil(button.placed(around: [above, PadArea(left: 0, right: 0.9, bottom: 0, top: 0.5)]))
     }
 }

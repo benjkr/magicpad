@@ -12,6 +12,7 @@ enum MediaControl {
         case togglePlayPause = 2
         case nextTrack = 4
         case previousTrack = 5
+        case seekToPosition = 24
     }
 
     private static let sendCommand: SendCommand? = {
@@ -62,6 +63,26 @@ enum MediaControl {
             _ = sendCommand?((skip == .next ? Command.nextTrack : .previousTrack).rawValue, nil)
             // Apps may start to play when they change songs.
             lastPress = nil
+        }
+    }
+
+    /// How far the song or video has come, or nil if macOS doesn't tell. Usually takes a few milliseconds.
+    /// The trackpad waits for this, so it gives up after a tenth of a second whatever the queue is busy with.
+    static func position() -> PlaybackState.Position? {
+        var position: PlaybackState.Position?
+        let isDone = DispatchSemaphore(value: 0)
+        queue.async {
+            position = state.position()
+            isDone.signal()
+            state.restartIfNeeded()
+        }
+        return isDone.wait(timeout: .now() + 0.1) == .success ? position : nil
+    }
+
+    static func seek(to seconds: Double) {
+        queue.async {
+            let options = ["kMRMediaRemoteOptionPlaybackPosition": seconds]
+            _ = sendCommand?(Command.seekToPosition.rawValue, options as CFDictionary)
         }
     }
 }

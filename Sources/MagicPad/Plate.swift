@@ -1,30 +1,33 @@
+import MagicPadCore
 import SwiftUI
 
-/// An area as a thick plate of clear glass that lies on top of the trackpad and bends the dots under
-/// it. At the trackpad's edges it sticks out over them. Its other edges are exactly where the area
-/// ends.
+/// A control as a thick plate of clear glass that lies on top of the trackpad and bends the dots under
+/// it. At the trackpad's edges it sticks out over them. Its other edges are exactly where its
+/// area ends.
 struct Plate<Fill: View>: View {
-    @ObservedObject var look: Live<PadItem.Look>
+    @ObservedObject var look: Live<ControlItem.Look>
     let size: CGSize
     /// How much larger than in the window everything is.
     let scale: CGFloat
-    /// Shows inside the glass what a finger on the area does.
+    /// Shows inside the glass what a finger on it does.
     @ViewBuilder let fill: () -> Fill
 
     var body: some View {
         // Apart from the glass itself, so that moving it doesn't draw it again.
-        PlateGlass(height: look.value.frame(in: size, scale: scale).height, scale: scale, fill: fill)
+        let frame = look.value.frame(in: size, scale: scale)
+        PlateGlass(side: min(frame.width, frame.height), scale: scale, fill: fill)
             .placed(look.value, in: size, scale: scale)
     }
 }
 
 private struct PlateGlass<Fill: View>: View {
-    let height: CGFloat
+    /// The shorter one.
+    let side: CGFloat
     let scale: CGFloat
     let fill: () -> Fill
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: min(22 * scale, height / 2), style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: min(22 * scale, side / 2), style: .continuous)
         ZStack {
             CastShadow(shape: shape, opacity: 0.55, radius: 9 * scale, y: 7 * scale)
             CastShadow(shape: shape, opacity: 0.5, radius: 1.5 * scale, y: scale)
@@ -45,31 +48,40 @@ private struct PlateGlass<Fill: View>: View {
     }
 }
 
-/// The symbol in the middle of a plate. Not part of it, because in light mode it is dark in the
+/// The symbol on a plate, on something that shows how to use it. Not part of it, because in light mode it is dark in the
 /// window but white on the dimmed screen, and the stage fades between the two.
 struct PlateSymbol: View {
-    let item: PadItem
-    @ObservedObject var look: Live<PadItem.Look>
+    let item: ControlItem
+    @ObservedObject var look: Live<ControlItem.Look>
+    @ObservedObject var level: Live<Double?>
+    @ObservedObject var latestLevel: Live<Double?>
+    @ObservedObject var turns: Live<Int>
+    @ObservedObject var isPressed: Live<Bool>
     let size: CGSize
     let scale: CGFloat
     let isWhite: Bool
 
-    var body: some View {
-        // On a low plate it is smaller, to stay clear of the grips.
-        let height = min(20 * scale, look.value.frame(in: size, scale: scale).height * 0.5)
-        symbol(height: height)
-            .foregroundStyle(isWhite ? Color.white : .black.opacity(0.75))
-            // Clear glass can have anything behind it.
-            .shadow(color: .black.opacity(isWhite ? 0.45 : 0), radius: 2 * scale)
-            .placed(look.value, in: size, scale: scale)
+    init(
+        item: ControlItem, look: Live<ControlItem.Look>, size: CGSize, scale: CGFloat, isWhite: Bool
+    ) {
+        self.item = item
+        self.look = look
+        level = item.level
+        latestLevel = item.latestLevel
+        turns = item.turns
+        isPressed = item.isPressed
+        self.size = size
+        self.scale = scale
+        self.isWhite = isWhite
     }
 
-    @ViewBuilder private func symbol(height: CGFloat) -> some View {
-        switch item.symbol {
-        case .system(let name): Image(systemName: name).font(.system(size: height, weight: .medium))
-        // Two rows need a little more room between the grips of a low plate.
-        case .previousAndNext: PreviousAndNext(unit: height < 14 * scale ? height * 0.88 : height)
-        }
+    var body: some View {
+        ControlFace(
+            kind: item.kind, axis: look.value.area.axis,
+            size: look.value.frame(in: size, scale: scale).size, scale: scale, isWhite: isWhite,
+            level: level.value ?? latestLevel.value, isSliding: level.value != nil,
+            turns: turns.value, isPressed: isPressed.value)
+            .placed(look.value, in: size, scale: scale)
     }
 
     /// Whether it is white in the window. In full screen it always is.

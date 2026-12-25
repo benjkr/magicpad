@@ -5,31 +5,40 @@ import SwiftUI
 // everything is drawn once at its final size and then only moved, scaled and faded. Laying it out
 // again for every size in between would take far longer than a frame.
 
-/// Where everything is.
+/// Where everything is in the window, counted from its top left corner.
+enum WindowLayout {
+    static let window = CGSize(width: 900, height: 622)
+    /// The trackpad is as large as fits in here, in the middle.
+    static let pad = CGRect(x: 170, y: 40, width: 560, height: 350)
+    /// The middle of the text, which is up to 480 points wide and 63 high.
+    static let label = CGPoint(x: 450, y: 432)
+    /// The middle of the Try and Reset buttons, which are 28 points high.
+    static let buttons = CGPoint(x: 450, y: 481)
+    static let arsenal = CGRect(x: 15, y: 550, width: 870, height: 57)
+}
+
+/// Where everything is on the screen.
 @MainActor
 struct SceneLayout {
-    static let windowSize = CGSize(width: 520, height: 476)
     /// How long to wait for the scene to be back at the size of the window.
     static let shrinkTime = 0.5
 
     let model: TrackpadModel
 
     /// The window, in the coordinates of the screen.
-    var window: CGRect { CGRect(origin: model.windowOrigin, size: Self.windowSize) }
+    var window: CGRect { CGRect(origin: model.windowOrigin, size: WindowLayout.window) }
     var windowCenter: CGPoint { CGPoint(x: window.midX, y: window.midY) }
     var screen: CGRect { CGRect(origin: .zero, size: model.screenSize) }
 
-    var smallPad: CGSize { model.pictureSize(in: CGSize(width: 440, height: 290)) }
+    var smallPad: CGSize { model.pictureSize(in: WindowLayout.pad.size) }
     var bigPad: CGSize {
         model.pictureSize(in: CGSize(width: screen.width * 0.74, height: screen.height * 0.62))
     }
     /// How much larger than in the window the trackpad is in full screen.
     var scale: CGFloat { bigPad.width / smallPad.width }
 
-    /// Centers of the parts in the window.
-    static let smallPadY: CGFloat = 193
-    static let smallLabelY: CGFloat = 385
-    static let controlsY: CGFloat = 437
+    var smallPadCenter: CGPoint { CGPoint(x: WindowLayout.pad.midX, y: WindowLayout.pad.midY) }
+    var arsenalCenter: CGPoint { CGPoint(x: WindowLayout.arsenal.midX, y: WindowLayout.arsenal.midY) }
 
     /// How much larger than in the window the text is in full screen.
     static let labelScale: CGFloat = 1.2
@@ -39,7 +48,7 @@ struct SceneLayout {
     var bigPadCenter: CGPoint { CGPoint(x: screen.midX, y: bigTop + bigPad.height / 2) }
     var bigLabelCenter: CGPoint { CGPoint(x: screen.midX, y: bigTop + bigPad.height + 66) }
 
-    func inWindow(y: CGFloat) -> CGPoint { CGPoint(x: window.midX, y: window.minY + y) }
+    func inWindow(_ point: CGPoint) -> CGPoint { CGPoint(x: window.minX + point.x, y: window.minY + point.y) }
 }
 
 struct WindowView: View {
@@ -48,28 +57,30 @@ struct WindowView: View {
 
     var body: some View {
         let layout = SceneLayout(model: model)
-        let size = SceneLayout.windowSize
+        let size = WindowLayout.window
         ZStack(alignment: .topLeading) {
             WindowGlass()
+            Arsenal(model: model)
+                .position(layout.arsenalCenter)
+            GuidanceText(model: model)
+                .position(WindowLayout.label)
+            WindowButtons(model: model)
+                .position(WindowLayout.buttons)
+                .allowsHitTesting(!model.isPracticing)
+            // On top, because controls are dragged from it to the arsenal and back.
             ZStack {
-                TrackpadPicture(
-                    model: model, volume: model.volume.look, songs: model.songs.look, size: layout.smallPad, scale: 1)
+                TrackpadPicture(model: model, isInWindow: true, size: layout.smallPad, scale: 1)
                 ForEach(model.items) { item in
                     PlateSymbol(
                         item: item, look: item.look, size: layout.smallPad, scale: 1, isWhite: colorScheme == .dark)
-                    Grips(look: item.look, size: layout.smallPad)
+                    Grips(look: item.look, pointed: model.pointed, kind: item.kind, size: layout.smallPad)
                 }
-                PadCanvas(items: model.items, size: layout.smallPad)
+                PadCanvas(model: model, size: layout.smallPad)
                     .frame(
                         width: layout.smallPad.width + 2 * PadCanvas.margin,
                         height: layout.smallPad.height + 2 * PadCanvas.margin)
             }
-            .position(x: size.width / 2, y: SceneLayout.smallPadY)
-            GuidanceText(model: model)
-                .position(x: size.width / 2, y: SceneLayout.smallLabelY)
-            Controls(model: model)
-                .position(x: size.width / 2, y: SceneLayout.controlsY)
-                .allowsHitTesting(!model.isPracticing)
+            .position(layout.smallPadCenter)
         }
         .frame(width: size.width, height: size.height)
         .ignoresSafeArea()
@@ -87,14 +98,14 @@ extension Stage {
             let layout = layout()
             return (
                 layout.bigPadCenter,
-                Placement(layout.inWindow(y: Size.smallPadY), scale: 1 / layout.scale, opacity: smallOpacity),
+                Placement(layout.inWindow(layout.smallPadCenter), scale: 1 / layout.scale, opacity: smallOpacity),
                 Placement(layout.bigPadCenter, opacity: bigOpacity))
         }
         let label = { (smallOpacity: Double) -> Placements in
             let layout = layout()
             return (
                 layout.bigLabelCenter,
-                Placement(layout.inWindow(y: Size.smallLabelY), scale: 1 / Size.labelScale, opacity: smallOpacity),
+                Placement(layout.inWindow(WindowLayout.label), scale: 1 / Size.labelScale, opacity: smallOpacity),
                 Placement(layout.bigLabelCenter))
         }
         let still = { (smallOpacity: Double) -> Placements in
@@ -106,43 +117,55 @@ extension Stage {
         add(BackgroundBlur(model: model)) { still(1) }
         add(Color.black.opacity(0.35)) { still(0) }
         // The window clears up as it grows.
-        add(At(model) { ($0.windowCenter, WindowGlass().frame(width: Size.windowSize.width, height: Size.windowSize.height)) }) {
+        add(At(model) { ($0.windowCenter, WindowGlass().frame(width: WindowLayout.window.width, height: WindowLayout.window.height)) }) {
             let layout = layout()
             var big = Placement(CGPoint(x: layout.screen.midX, y: layout.screen.midY), opacity: 0)
             big.scaleX = layout.screen.width / layout.window.width
             big.scaleY = layout.screen.height / layout.window.height
             return (layout.windowCenter, Placement(layout.windowCenter), big)
         }
+        add(At(model) { ($0.inWindow($0.arsenalCenter), Arsenal(model: model)) }, fade: .quick) {
+            let layout = layout()
+            let center = layout.inWindow(layout.arsenalCenter)
+            let end = CGPoint(
+                x: layout.bigPadCenter.x + (layout.arsenalCenter.x - layout.smallPadCenter.x) * layout.scale,
+                y: layout.bigPadCenter.y + (layout.arsenalCenter.y - layout.smallPadCenter.y) * layout.scale)
+            return (center, Placement(center), Placement(end, scale: layout.scale, opacity: 0))
+        }
         // In the window, what is behind the trackpad is blurred already.
         add(At(model) { ($0.bigPadCenter, LiveBlur(radius: 6)
             .clipShape(TrackpadPicture.shape(scale: $0.scale))
             .frame(width: $0.bigPad.width, height: $0.bigPad.height)) }) { pad(0, 1) }
         add(At(model) { ($0.bigPadCenter, TrackpadPicture(
-            model: model, volume: model.volume.resting, songs: model.songs.resting, size: $0.bigPad, scale: $0.scale)) }) { pad(1, 1) }
+            model: model, isInWindow: false, size: $0.bigPad, scale: $0.scale)) }) { pad(1, 1) }
         for isWhite in [false, true] {
             add(At(model) { layout in (layout.bigPadCenter, ZStack {
                 ForEach(model.items) { item in
-                    PlateSymbol(item: item, look: item.resting, size: layout.bigPad, scale: layout.scale, isWhite: isWhite)
+                    PlateSymbol(
+                        item: item, look: item.resting, size: layout.bigPad, scale: layout.scale,
+                        isWhite: isWhite)
                 }
             }) }) {
                 pad(isWhite == PlateSymbol.isWhiteInWindow ? 1 : 0, isWhite ? 1 : 0)
             }
         }
-        add(At(model) { layout in (layout.inWindow(y: Size.smallPadY), ZStack {
-            ForEach(model.items) { Grips(look: $0.resting, size: layout.smallPad) }
+        add(At(model) { layout in (layout.inWindow(layout.smallPadCenter), ZStack {
+            ForEach(model.items) { Grips(look: $0.resting, pointed: model.pointed, kind: $0.kind, size: layout.smallPad) }
         }) }, fade: .quick) {
             let layout = layout()
-            let center = layout.inWindow(y: Size.smallPadY)
+            let center = layout.inWindow(layout.smallPadCenter)
             return (center, Placement(center), Placement(layout.bigPadCenter, scale: layout.scale, opacity: 0))
         }
         add(At(model) { ($0.bigLabelCenter, GuidanceText(model: model).hidden()
             .background { Color.clear.panelGlass(in: Capsule()).overlay(GlassRim(shape: Capsule())) }
             .scaleEffect(Size.labelScale)) }, fade: .quick) { label(0) }
         add(At(model) { ($0.bigLabelCenter, GuidanceText(model: model).scaleEffect(Size.labelScale)) }) { label(1) }
-        add(At(model) { ($0.inWindow(y: Size.controlsY), Controls(model: model)) }, fade: .quick) {
+        add(At(model) { ($0.inWindow(WindowLayout.buttons), WindowButtons(model: model)) }, fade: .quick) {
             let layout = layout()
-            let center = layout.inWindow(y: Size.controlsY)
-            let end = CGPoint(x: layout.bigLabelCenter.x, y: layout.bigLabelCenter.y + Size.controlsY - Size.smallLabelY)
+            let center = layout.inWindow(WindowLayout.buttons)
+            let end = CGPoint(
+                x: layout.bigLabelCenter.x + WindowLayout.buttons.x - WindowLayout.label.x,
+                y: layout.bigLabelCenter.y + WindowLayout.buttons.y - WindowLayout.label.y)
             return (center, Placement(center), Placement(end, opacity: 0))
         }
         add(At(model) { (CGPoint(x: $0.bigLabelCenter.x, y: $0.bigLabelCenter.y + 74), EscHint()) }, fade: .quick) { still(0) }
@@ -152,7 +175,7 @@ extension Stage {
         add(At(model) { ($0.bigPadCenter, Fingers(model: model, size: $0.bigPad, scale: $0.scale)) }) {
             let layout = SceneLayout(model: model)
             return (
-                layout.bigPadCenter, Placement(layout.inWindow(y: SceneLayout.smallPadY), scale: 1 / layout.scale),
+                layout.bigPadCenter, Placement(layout.inWindow(layout.smallPadCenter), scale: 1 / layout.scale),
                 Placement(layout.bigPadCenter))
         }
     }
@@ -198,10 +221,14 @@ private struct WindowGlass: View {
 private struct GuidanceText: View {
     @ObservedObject private var model: TrackpadModel
     @ObservedObject private var activity: Live<TrackpadModel.Activity>
+    @ObservedObject private var pointed: Live<ControlKind?>
+    @ObservedObject private var drag: Live<ControlMover.Drag?>
 
     init(model: TrackpadModel) {
         self.model = model
         activity = model.activity
+        pointed = model.pointed
+        drag = model.mover.drag
     }
 
     var body: some View {
@@ -218,30 +245,27 @@ private struct GuidanceText: View {
     }
 }
 
-private struct Controls: View {
+private struct WindowButtons: View {
     @ObservedObject private var model: TrackpadModel
-    @ObservedObject private var volume: Live<PadItem.Look>
-    @ObservedObject private var songs: Live<PadItem.Look>
+    @ObservedObject private var isCustom: Live<Bool>
 
     init(model: TrackpadModel) {
         self.model = model
-        volume = model.volume.resting
-        songs = model.songs.resting
+        isCustom = model.isCustom
     }
 
     var body: some View {
-        let isMoved = model.items.contains(where: \.isMoved)
         HStack(spacing: 10) {
             Button("Try") { model.onPractice?() }
                 .glassButton(isProminent: true)
                 .disabled(!model.hasTrackpad)
-            if isMoved {
-                Button("Reset Areas") { for item in model.items { item.putDown(at: item.standard) } }
+            if isCustom.value {
+                Button("Reset Controls") { model.mover.reset() }
                     .glassButton()
             }
         }
         .fixedSize()
-        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: isMoved)
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: isCustom.value)
         // Both windows are on screen for a moment, and only one of them is the active one.
         .environment(\.controlActiveState, .key)
     }
@@ -267,9 +291,9 @@ private struct EscHint: View {
 }
 
 private struct TrackpadPicture: View {
-    let model: TrackpadModel
-    let volume: Live<PadItem.Look>
-    let songs: Live<PadItem.Look>
+    @ObservedObject var model: TrackpadModel
+    /// Otherwise it is in full screen, where controls only move once they are put down.
+    let isInWindow: Bool
     let size: CGSize
     /// How much larger than in the window everything is.
     let scale: CGFloat
@@ -284,8 +308,14 @@ private struct TrackpadPicture: View {
             .glass(in: shape)
             .overlay(DotGrid(scale: scale).clipShape(shape))
             .overlay(GlassRim(shape: shape))
-            .overlay(SongRegion(model: model, look: songs, size: size, scale: scale))
-            .overlay(VolumeRegion(model: model, look: volume, size: size, scale: scale))
+            .overlay {
+                ZStack {
+                    ForEach(model.items) { item in
+                        ControlRegion(
+                            model: model, item: item, look: isInWindow ? item.look : item.resting, size: size, scale: scale)
+                    }
+                }
+            }
             .frame(width: size.width, height: size.height)
     }
 }
@@ -341,7 +371,7 @@ private struct Fingers: View {
 
     private func finger(_ touch: Touch) -> some View {
         let isSliding = touch.id == slidingFinger.value
-        let isInside = isSliding || model.items.contains { $0.area.contains(touch) }
+        let isInside = isSliding || model.items.contains { $0.isPlaced && $0.area.contains(touch) }
         let diameter = 46 * scale * (isSliding ? 1.18 : 1)
         return ZStack {
             Color.clear.glass(in: Circle(), tint: isInside ? .accentColor.opacity(0.35) : nil)
