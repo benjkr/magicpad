@@ -31,13 +31,12 @@ final class Overlay: NSObject {
             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         super.init()
         panel.contentView = content
-        panel.level = .statusBar
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
         panel.ignoresMouseEvents = true
         panel.hidesOnDeactivate = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        panel.liesOverEverything()
     }
 
     /// Draws the popup once without showing it, because the first time takes longest.
@@ -50,7 +49,7 @@ final class Overlay: NSObject {
     func prepare() {
         guard !panel.isVisible else { return }
         moveToCorner()
-        panel.orderFrontRegardless()
+        panel.showInEverySpace()
     }
 
     func show(_ content: Content) {
@@ -93,7 +92,7 @@ final class Overlay: NSObject {
         }
         if !panel.isVisible {
             moveToCorner()
-            panel.orderFrontRegardless()
+            panel.showInEverySpace()
         }
         if !model.isShown { model.isShown = true }
     }

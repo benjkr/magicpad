@@ -32,6 +32,7 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 | `Sources/MagicPad/AppSwitcher.swift`, `AppRow.swift` | Switch Apps: which apps there are and bringing them to the front, on the trackpad's thread and queues, and the popup with their icons. The popup draws its glass and icons while the finger rests, then only layers move. The glass around the chosen icon stretches with the finger (`Reach` says where that is). All icons stay in front of it: one that changed sides would flash. It is scaled, because a new size of Apple's glass takes milliseconds. For the same reason, every name above the row has its own piece of glass, drawn while the finger rests. |
 | `Sources/MagicPad/MediaControl.swift`, `PlaybackState.swift` | Play and pause, and whether something is playing: a script in `osascript` that stays open, because macOS only tells Apple's own programs |
 | `Sources/MagicPad/Overlay.swift` | The popup in the corner: a level, whose bar folds up into the play or pause symbol, skipped songs, and short messages |
+| `Sources/MagicPad/OwnSpace.swift` | A space of its own above all others, so that the popup and what catches clicks are also there over apps in full screen |
 | `Sources/MagicPad/Trackpads.swift` | Fingers, from the private MultitouchSupport framework |
 | `Sources/MagicPad/ControlsWindow.swift`, `TrackpadScene.swift`, `Stage.swift` | The Controls window, and what its Try button starts. The code and this file call that Practice. |
 | `Sources/MagicPad/Plate.swift` | How a control looks: a plate of glass on top of the trackpad |
@@ -51,6 +52,8 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
   `ControlActions.swift`, and room in the arsenal, whose height is fixed in `WindowLayout`. Under a button there is room for two short lines. A new gesture needs a type like `SwipeGesture`, a case in `GestureKind`,
   and what the compiler then asks for: something that lights up and something in `ControlFace.swift`.
 - The arsenal is drawn twice, in the window and in the full screen that grows out of it. So it has no state of its own, only what is in `TrackpadModel`.
+- Show a panel that belongs in every space with `showInEverySpace()`. `.canJoinAllSpaces` alone isn't enough: on the user's Mac it left out
+  apps that were in full screen before MagicPad started. The test Mac doesn't do that, so `spaces.py` can't catch it there unless that option is taken out.
 - Don't rely on `NSPopover` closing itself (`.transient`): while another app is the active one, it misses clicks. `UpdateBubble` watches for clicks itself.
 - Nothing may ask for a permission. Private frameworks are fine, if a missing function only turns off its control.
 - macOS only lets apps with the Accessibility permission bring a single window of another app to the front. Without it,
@@ -101,6 +104,7 @@ ignores, so they exist only on that PC. Run them from that folder in Git Bash. T
 
 5. **Test the "Updated" notification**, if that changed: `python notif.py allow` and `deny`.
 6. **Test closing the update bubble**, if that changed: `python bubble.py message <name>` and `python bubble.py update <name>` (under a minute each).
+7. **Test the popup over apps in full screen**, if that changed: `python spaces.py <name> before high window` (about a minute). The parts are listed in the script.
 
 Good to know:
 
@@ -122,6 +126,7 @@ Good to know:
 | `python nowsmd.py python filmswitch.py <name> dark` (or `light`) | Switch Apps: adding it, and on the desktop going through all apps, back and forth between two, and to the left (about 40 seconds) |
 | `python nowsmd.py python filmcompare.py take <name> dark`, for two copies, then `python filmcompare.py join <name> <title> <name> <title> dark` | The popup of Switch Apps in two versions next to each other, with the same finger (about 20 seconds). It says how long the recorder stalled. |
 | `python filmplay.py dark` (or `light`) | Tapping to pause and play, and a slide right after (about 20 seconds). `-zoom.mp4` also shows the popup enlarged, `-sheet.png` its steps. |
+| `python filmspaces.py <name> dark` (or `light`) | The popup on the desktop and in two apps that were in full screen before MagicPad started (about 25 seconds) |
 | `bash failpack.sh <project folder>`, then `python failtest.py film 1654,227` | An update that fails, and Copy for Agent. What it copied is in `p/prompt.txt`. |
 | `python bubble.py film <name>` | Every way to close the update bubble, and hiding the progress (about 45 seconds). Writes `p/bubble.mp4`. |
 | `python filmupd.py` | Only if the update panel or updating changed: a complete update from GitHub, uncut (about 30 seconds). Needs an older release built in `~/v020` on the Mac. |

@@ -68,7 +68,7 @@ final class ControlsWindow {
     private static func cover(_ window: NSWindow, with stage: Stage) {
         stage.wantsLayer = true
         window.contentView = stage
-        // Above the menu bar. The volume popup has the same level, but comes to the front later.
+        // Above the menu bar. The volume popup is higher still.
         window.level = .statusBar
         window.isOpaque = false
         window.backgroundColor = .clear
