@@ -51,6 +51,7 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
   `ControlActions.swift`, and room in the arsenal, whose height is fixed in `WindowLayout`. Under a button there is room for two short lines. A new gesture needs a type like `SwipeGesture`, a case in `GestureKind`,
   and what the compiler then asks for: something that lights up and something in `ControlFace.swift`.
 - The arsenal is drawn twice, in the window and in the full screen that grows out of it. So it has no state of its own, only what is in `TrackpadModel`.
+- Don't rely on `NSPopover` closing itself (`.transient`): while another app is the active one, it misses clicks. `UpdateBubble` watches for clicks itself.
 - Nothing may ask for a permission. Private frameworks are fine, if a missing function only turns off its control.
 - macOS only lets apps with the Accessibility permission bring a single window of another app to the front. Without it,
   `_SLPSSetFrontProcessWithOptions` with a window's number only brings its app to the front. So Switch Apps is about apps.
@@ -99,6 +100,7 @@ ignores, so they exist only on that PC. Run them from that folder in Git Bash. T
    about 10 seconds. Run `updpack.sh` again after `good`, because that replaces the test copy.
 
 5. **Test the "Updated" notification**, if that changed: `python notif.py allow` and `deny`.
+6. **Test closing the update bubble**, if that changed: `python bubble.py message <name>` and `python bubble.py update <name>` (under a minute each).
 
 Good to know:
 
@@ -121,6 +123,7 @@ Good to know:
 | `python nowsmd.py python filmcompare.py take <name> dark`, for two copies, then `python filmcompare.py join <name> <title> <name> <title> dark` | The popup of Switch Apps in two versions next to each other, with the same finger (about 20 seconds). It says how long the recorder stalled. |
 | `python filmplay.py dark` (or `light`) | Tapping to pause and play, and a slide right after (about 20 seconds). `-zoom.mp4` also shows the popup enlarged, `-sheet.png` its steps. |
 | `bash failpack.sh <project folder>`, then `python failtest.py film 1654,227` | An update that fails, and Copy for Agent. What it copied is in `p/prompt.txt`. |
+| `python bubble.py film <name>` | Every way to close the update bubble, and hiding the progress (about 45 seconds). Writes `p/bubble.mp4`. |
 | `python filmupd.py` | Only if the update panel or updating changed: a complete update from GitHub, uncut (about 30 seconds). Needs an older release built in `~/v020` on the Mac. |
 | `bash updpack.sh X.Y.Z name`, then `python filmupd.py local name` | The same for a version that isn't released yet, from local files. With a new name, macOS asks to allow notifications, like on a new Mac. |
 

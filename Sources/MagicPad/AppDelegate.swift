@@ -234,7 +234,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         item.menu = menu
         statusItem = item
-        updater = item.button.map(Updater.init)
+        updater = Updater(item: item)
     }
 
     func menuWillOpen(_ menu: NSMenu) {
