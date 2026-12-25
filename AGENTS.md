@@ -97,7 +97,7 @@ ignores, so they exist only on that PC. Run them from that folder in Git Bash. T
    middle of the animations. For changed animations, `bash slow.sh <project folder>` builds a copy called `slow` whose animations take 6 times
    as long, and `python pickup.py slow dark` takes stills of dragging a control out of the arsenal, letting go and dragging it back.
    Before a release, also run `bash tools27.sh <project folder>`: it builds as if with the tools for macOS 27, which the test Mac doesn't have.
-   For Switch Apps, `switchtest.py`, `switchedge.py` and `switchspace.py` check with real apps what ends up in front. `switchglass.py <name> dark` takes stills of the popup while the finger moves. `bash snapslow.sh <project folder>`, then `python snapslow.py snapslow dark`, takes them with the popup 8 times slower.
+   For Switch Apps, `switchtest.py`, `switchedge.py` and `switchspace.py` check with real apps what ends up in front. `switchfull.py` checks that the row is there over apps in full screen. `switchglass.py <name> dark` takes stills of the popup while the finger moves. `bash snapslow.sh <project folder>`, then `python snapslow.py snapslow dark`, takes them with the popup 8 times slower.
    `switchperf.py build <project folder> <name>`, then `switchperf.py run <name> <other name>`, measures how long it takes, also compared with an older copy.
 4. **Test updating**, if that changed: `PROJECT=<project folder> bash updpack.sh`, then `python upd.py same`, `bad` and `good`. This uses local files. `good` takes
    about 10 seconds. Run `updpack.sh` again after `good`, because that replaces the test copy.

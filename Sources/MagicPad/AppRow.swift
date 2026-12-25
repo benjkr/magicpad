@@ -20,14 +20,13 @@ final class AppRow: NSObject {
             contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         super.init()
         panel.contentView = content
-        panel.level = .statusBar
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
         panel.ignoresMouseEvents = true
         panel.hidesOnDeactivate = false
         panel.alphaValue = 0
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        panel.liesOverEverything()
     }
 
     /// Draws the popup once without showing it, because the first time takes longest.
@@ -42,7 +41,7 @@ final class AppRow: NSObject {
         guard !isShown else { return }
         NSObject.cancelPreviousPerformRequests(withTarget: self)
         draw(entries)
-        panel.orderFrontRegardless()
+        panel.showInEverySpace()
     }
 
     /// Call this with every movement of the finger.
@@ -53,7 +52,7 @@ final class AppRow: NSObject {
         let isNew = !entries.elementsEqual(ids) { $0.app.id == $1 }
         if isNew { draw(entries) }
         content.show(reach, isNew: isNew || !isShown)
-        if !panel.isVisible { panel.orderFrontRegardless() }
+        if !panel.isVisible { panel.showInEverySpace() }
         guard !isShown else { return }
         isShown = true
         fade(to: 1, for: 0)
