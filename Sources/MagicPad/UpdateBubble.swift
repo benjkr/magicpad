@@ -15,6 +15,14 @@ final class UpdateBubble: NSObject, NSPopoverDelegate {
         case updated(Version)
         /// The report is a prompt for a coding agent, with everything about this Mac and the update.
         case failed(String, log: URL?, report: Task<String, Never>)
+
+        /// Whether it only says something, and there is nothing to choose or wait for.
+        var isMessage: Bool {
+            switch self {
+            case .upToDate, .updated: return true
+            default: return false
+            }
+        }
     }
 
     @MainActor
@@ -32,10 +40,21 @@ final class UpdateBubble: NSObject, NSPopoverDelegate {
         }
     }
 
+    /// How long it says that MagicPad is up to date.
+    private static let readingTime = 4.0
+
+    private let item: NSStatusItem
     private let button: NSStatusBarButton
+    /// The menu of the icon. While the bubble is open, a click on the icon closes the bubble instead.
+    private let menu: NSMenu?
     private let model = Model()
     private let popover = NSPopover()
     private var hasSettled = false
+    private var isClosing = false
+    /// Whether there was something new to show while it was closing.
+    private var comesBack = false
+    private var closing: DispatchWorkItem?
+    private var clickMonitors: [Any] = []
 
     var state: State { model.state }
 
@@ -45,14 +64,22 @@ final class UpdateBubble: NSObject, NSPopoverDelegate {
         return step.replacingOccurrences(of: "…", with: "")
     }
 
-    init(button: NSStatusBarButton) {
+    init?(item: NSStatusItem) {
+        guard let button = item.button else { return nil }
+        self.item = item
         self.button = button
+        menu = item.menu
         super.init()
+        button.target = self
+        button.action = #selector(close)
         let content = NSHostingController(rootView: BubbleView(model: model))
         content.sizingOptions = .preferredContentSize
         popover.contentViewController = content
         popover.delegate = self
-        model.close = { [weak self] in self?.popover.close() }
+        // The other kinds only notice some clicks while another app is the active one, which is
+        // nearly always.
+        popover.behavior = .applicationDefined
+        model.close = { [weak self] in self?.close() }
         NotificationCenter.default.addObserver(
             self, selector: #selector(iconMoved), name: NSWindow.didMoveNotification, object: nil)
     }
@@ -60,12 +87,44 @@ final class UpdateBubble: NSObject, NSPopoverDelegate {
     func show(_ state: State) {
         model.state = state
         model.hasCopied = false
-        popover.behavior = .applicationDefined
-        switch state {
-        case .upToDate, .updated: popover.behavior = .transient  // A click anywhere closes it.
-        default: break
+        closing?.cancel()
+        // Someone who waited for an update may not be looking, so only this one goes away by itself.
+        if case .upToDate = state { closeLater(after: Self.readingTime) }
+        if isClosing { comesBack = true } else { showWhenReady(lastPlace: nil) }
+    }
+
+    @objc private func close() { popover.close() }
+
+    /// Any click closes a message, on the bubble or anywhere else on the screen.
+    private func watchClicks() {
+        guard clickMonitors.isEmpty else { return }
+        let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown]
+        let clicked = { [weak self] in
+            MainActor.assumeIsolated {
+                if let self, self.model.state.isMessage { self.close() }
+            }
         }
-        showWhenReady(lastPlace: nil)
+        // One for clicks in other apps, and one for clicks in MagicPad.
+        clickMonitors = [
+            NSEvent.addGlobalMonitorForEvents(matching: clicks) { _ in clicked() },
+            NSEvent.addLocalMonitorForEvents(matching: clicks) { event in
+                clicked()
+                return event
+            },
+        ].compactMap { $0 }
+    }
+
+    /// Stays for as long as the pointer is on it.
+    private func closeLater(after delay: Double) {
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let frame = self.popover.contentViewController?.view.window?.frame
+                if frame?.contains(NSEvent.mouseLocation) == true { self.closeLater(after: 1) } else { self.close() }
+            }
+        }
+        closing = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     /// Right after MagicPad starts, the icon still moves to its place in the menu bar. The bubble
@@ -85,7 +144,19 @@ final class UpdateBubble: NSObject, NSPopoverDelegate {
     }
 
     private func point() {
+        item.menu = nil
+        watchClicks()
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+    }
+
+    /// Waits a moment, so that the click that closed the bubble doesn't open the menu as well.
+    private func returnMenu() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, !self.popover.isShown else { return }
+                self.item.menu = self.menu
+            }
+        }
     }
 
     /// The icon moves when others in the menu bar come and go.
@@ -98,8 +169,24 @@ final class UpdateBubble: NSObject, NSPopoverDelegate {
         model.state = .working(text, fraction)
     }
 
+    nonisolated func popoverWillClose(_ notification: Notification) {
+        MainActor.assumeIsolated {
+            isClosing = true
+            clickMonitors.forEach(NSEvent.removeMonitor)
+            clickMonitors = []
+            closing?.cancel()
+        }
+    }
+
     nonisolated func popoverDidClose(_ notification: Notification) {
         MainActor.assumeIsolated {
+            isClosing = false
+            returnMenu()
+            if comesBack {
+                comesBack = false
+                showWhenReady(lastPlace: nil)
+                return
+            }
             switch model.state {
             case .checking, .working: break
             default: model.state = .idle
@@ -121,6 +208,14 @@ private struct BubbleView: View {
         }
         .padding(16)
         .frame(width: 340)
+        .overlay(alignment: .topTrailing) {
+            if model.state.isMessage {
+                Button(action: model.close) { Image(systemName: "xmark") }
+                    .buttonStyle(CloseButton())
+                    .accessibilityLabel("Close")
+                    .padding(10)
+            }
+        }
     }
 
     @ViewBuilder
@@ -222,5 +317,18 @@ private struct BubbleButton: ButtonStyle {
             .brightness(configuration.isPressed ? -0.15 : 0)
             .contentShape(Capsule())
             .fixedSize()
+    }
+}
+
+private struct CloseButton: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(Color.primary)
+            .frame(width: 20, height: 20)
+            .background(Color.primary.opacity(0.14), in: Circle())
+            .overlay(GlassRim(shape: Circle()))
+            .brightness(configuration.isPressed ? -0.15 : 0)
+            .contentShape(Circle())
     }
 }

@@ -37,8 +37,9 @@ final class Updater {
         return "Check for Updates…"
     }
 
-    init(button: NSStatusBarButton) {
-        bubble = UpdateBubble(button: button)
+    init?(item: NSStatusItem) {
+        guard let bubble = UpdateBubble(item: item) else { return nil }
+        self.bubble = bubble
         // Left over from the update that installed this version.
         try? FileManager.default.removeItem(at: Self.folder)
         let pending = UserDefaults.standard.string(forKey: Self.pendingKey)
@@ -132,7 +133,7 @@ final class Updater {
         try files.moveItem(at: download, to: archive)
         try await run("/usr/bin/tar", ["-xzf", archive.path, "--strip-components", "1"])
 
-        bubble.show(.working("Building…", 0.05))
+        bubble.update("Building…", 0.05)  // Without bringing it back if it was closed.
         var progress = BuildProgress(time: ProcessInfo.processInfo.systemUptime)
         let follow = Timer(timeInterval: 0.2, repeats: true) { [bubble] _ in
             MainActor.assumeIsolated {
