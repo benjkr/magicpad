@@ -13,9 +13,11 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.8.0</string>
+    <string>0.9.0</string>
     <key>CFBundleVersion</key>
-    <string>22</string>
+    <string>23</string>
+    <key>ReleaseCertificate</key>
+    <string>609a8e4105d9727ddde45adaf9bf995bff167601</string>
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
     <key>LSUIElement</key>

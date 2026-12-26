@@ -37,6 +37,7 @@ final class Script {
                 controls[line[1]] = numbers
             case "empty": controls = ["none": []]
             case "undecided": (WindowsOffer.saved, Permission.states) = (WindowsOffer(choice: nil, wasSeen: false), [:])
+            case "override": Permission.needsOverride = true
             case "notch":
                 notch = numbers
                 sim.drawNotch(CGSize(width: numbers[0], height: numbers[1]))
@@ -98,7 +99,7 @@ final class Script {
         case "esc": sim.key(53, "\u{1b}")
         case "slow": sim.slow = numbers[0]
         case "still": sim.still(line[1])
-        case "allow": Permission(rawValue: line[1]).map { Permission.states[$0] = line.count > 2 ? .afterRestart : .allowed }
+        case "allow": Permission(rawValue: line[1]).map { Permission.states[$0] = line.count < 3 ? .allowed : line[2] == "some" ? .someApps : .afterRestart }
         case "trackpad": picture = line[1] == "on" ? PadPicture(sim, areas: UserDefaults.standard.dictionary(forKey: "controls") ?? [:], scale: numbers.first ?? 1) : nil
         case "look": sim.setLook(isDark: line[1] == "dark")
         default: fatalError("unknown step: \(line.joined(separator: " "))")

@@ -323,7 +323,13 @@ final class AppRowContent: NSView {
         ticker.start()
     }
 
-    func stop() { ticker.stop() }
+    /// Doesn't keep the pictures of the windows either.
+    func stop() {
+        ticker.stop()
+        withoutAnimation { cards.forEach { $0.removeFromSuperlayer() } }
+        cards = []
+        windows = nil
+    }
 
     /// Opens the panel, closes it, or lets it flow over to another app.
     private func show(_ new: Windows?) {

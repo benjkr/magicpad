@@ -18,7 +18,7 @@ final class PermissionGuide {
         @Published var waiting: Permission?
 
         func state(of permission: Permission) -> PermissionState { states[permission] ?? .missing }
-        var isReady: Bool { choice == true && state(of: .accessibility) == .allowed }
+        var isReady: Bool { choice == true && state(of: .accessibility).isUsable }
     }
 
     enum Action { case allow(Permission), turnOn, restart, decline, done }
@@ -95,7 +95,7 @@ final class PermissionGuide {
         offer.choice = true
         show()
         // It may only need a restart, and then the panel has a button for that.
-        if model.state(of: permission) == .missing { perform(.allow(permission)) }
+        if model.state(of: permission) != .afterRestart { perform(.allow(permission)) }
     }
 
     /// Call this when Switch Apps has closed. The panel comes up a moment later, unless something is
@@ -218,7 +218,7 @@ final class PermissionGuide {
         isChecking = true
         check { guide in
             guide.isChecking = false
-            if let asked = guide.model.asked, guide.model.state(of: asked) != .missing { guide.model.asked = nil }
+            if let asked = guide.model.asked, [.allowed, .afterRestart].contains(guide.model.state(of: asked)) { guide.model.asked = nil }
         }
     }
 
@@ -301,21 +301,23 @@ private struct GuideView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Pick a Window in Switch Apps").font(.headline)
                     // Always two lines, so that nothing jumps when the text changes.
-                    Text(model.isReady
-                        ? "It's ready. On an app with several windows, move your finger up to go to one of them."
-                        : "Move your finger up on an app to go to one of its windows. macOS needs your OK for this.")
+                    Text(explanation)
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .lineLimit(2, reservesSpace: true)
                 }
             }
             VStack(spacing: 0) {
-                row(.accessibility, "Accessibility", "Needed to go to a window", "accessibility", .blue)
+                if Permission.needsOverride {
+                    row(.accessibility, "App Control", "Needed to go to a window, only once", "macwindow.on.rectangle", .blue)
+                } else {
+                    row(.accessibility, "Accessibility", "Needed to go to a window", "accessibility", .blue)
+                }
                 Divider().padding(.leading, 52)
                 row(.screenRecording, "Screen Recording", "Optional, for pictures of the windows", "record.circle", .red)
             }
             .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            Text("Pictures of your windows stay on this Mac. They are only taken while you use Switch Apps, and never saved.")
+            Text(promise)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -326,7 +328,7 @@ private struct GuideView: View {
                 } else {
                     button("Not Now", .decline)
                     // It can already be allowed, for example from an earlier copy of MagicPad.
-                    if model.state(of: .accessibility) == .allowed { button("Turn On", .turnOn, isProminent: true) }
+                    if model.state(of: .accessibility).isUsable { button("Turn On", .turnOn, isProminent: true) }
                 }
             }
         }
@@ -335,6 +337,24 @@ private struct GuideView: View {
         // Behind everything and not around it: glass makes the colors on it lighter, and white on light blue is hard to read.
         .background { Color.clear.panelGlass(in: shape).overlay(GlassRim(shape: shape)) }
         .animation(.easeOut(duration: 0.25), value: model.isReady)
+    }
+
+    private var needsOverride: Bool { Permission.needsOverride && model.state(of: .accessibility) != .allowed }
+
+    private var explanation: String {
+        // macOS doesn't say which button is the right one, and its warning looks as if something was wrong.
+        if needsOverride, model.asked == .accessibility {
+            return "Click +, MagicPad and Override System Protections. Then OK five times, and Allow."
+        }
+        return model.isReady
+            ? "It's ready. On an app with several windows, move your finger up to go to one of them."
+            : "Move your finger up on an app to go to one of its windows. macOS needs your OK for this."
+    }
+
+    private var promise: String {
+        needsOverride
+            ? "macOS warns about everything an app could do with App Control. MagicPad only lists your windows and brings them to the front."
+            : "Pictures of your windows stay on this Mac. They are only taken while you use Switch Apps, and never saved."
     }
 
     private func row(_ permission: Permission, _ name: String, _ reason: String, _ symbol: String, _ color: Color) -> some View {
@@ -354,7 +374,7 @@ private struct GuideView: View {
             }
             Spacer(minLength: 0)
             switch state {
-            case .missing: button("Allow…", .allow(permission), isProminent: true)
+            case .missing, .someApps: button("Allow…", .allow(permission), isProminent: true)
             case .afterRestart: button("Restart", .restart, isProminent: true)
             case .allowed:
                 Image(systemName: "checkmark.circle.fill")
@@ -373,9 +393,12 @@ private struct GuideView: View {
         switch state {
         case .allowed: return nil
         case .afterRestart: return "Allowed once MagicPad restarts"
+        case .someApps: return "Only some apps. Remove it there first"
         case .missing:
             if model.waiting == permission { return "Answer the other question first" }
-            return model.asked == permission ? "Turn on MagicPad in System Settings" : nil
+            guard model.asked == permission else { return nil }
+            return permission == .accessibility && needsOverride
+                ? "The red warning is normal for this" : "Turn on MagicPad in System Settings"
         }
     }
 

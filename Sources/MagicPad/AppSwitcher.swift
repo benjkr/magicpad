@@ -20,6 +20,7 @@ final class AppSwitcher: @unchecked Sendable {
         let name: String
         /// Whether it is a normal app, with an icon in the Dock.
         fileprivate let isRegular: Bool
+        fileprivate let bundle: String?
         /// Only use this with the lock.
         fileprivate var hasQuit = false
         /// Its number for `setFront`, or nil if macOS doesn't tell.
@@ -30,6 +31,7 @@ final class AppSwitcher: @unchecked Sendable {
             id = app.processIdentifier
             name = app.localizedName ?? "Unknown App"
             isRegular = app.activationPolicy == .regular
+            bundle = app.bundleIdentifier
             process = AppSwitcher.process(of: id)
         }
     }
@@ -57,6 +59,8 @@ final class AppSwitcher: @unchecked Sendable {
     private static let rest = 0.2
     /// How long macOS may take to report which app came to the front.
     private static let settlingTime = 1.0
+    /// How long pictures of windows stay in memory after the last use.
+    private static let memory = 60.0
 
     private let lock = NSLock()
     /// Those that were used, the last one first. All of them are normal apps, with an icon in the Dock.
@@ -187,7 +191,7 @@ final class AppSwitcher: @unchecked Sendable {
 
     /// Call this after `readPlaces`, which says who has more than one.
     private func readWindows(of apps: [App]) {
-        let isAllowed = lock.withLock { asksForWindows } && AppWindows.isAllowed
+        let isAllowed = lock.withLock { asksForWindows } && AppWindows.state.isUsable
         let (several, touch, isFewer) = lock.withLock { () -> ([App], Int, Bool) in
             let old = windows.count
             guard isAllowed else {
@@ -202,8 +206,9 @@ final class AppSwitcher: @unchecked Sendable {
         if isFewer { reportWindowCount() }
         for app in several {
             asking.async { [self] in
-                // An app that is too busy to answer still has those from before.
-                guard let (all, front) = AppWindows.windows(of: app.id, name: app.name) else { return }
+                // An app that is too busy to answer still has those from before, but not one that the user hasn't allowed.
+                let found = AppWindows.isAllowed(in: app.bundle) ? AppWindows.windows(of: app.id, name: app.name) : ([], 0)
+                guard let (all, front) = found else { return }
                 let isOther = lock.withLock {
                     guard touch == touches, !visited.contains(app.id), !app.hasQuit else { return false }
                     let old = windows[app.id]?.all ?? [], ids = Set(all.map(\.id))
@@ -333,6 +338,7 @@ final class AppSwitcher: @unchecked Sendable {
 
     /// The control closed, and the user stays with the app that is chosen. Only now it counts as used.
     func end() {
+        forgetPicturesLater()
         lock.withLock {
             guard let index = chosen else { return }
             chosen = nil
@@ -344,6 +350,14 @@ final class AppSwitcher: @unchecked Sendable {
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.settlingTime) {
                 MainActor.assumeIsolated { self.settle(after: turn) }
             }
+        }
+    }
+
+    /// Someone who uses Switch Apps again soon still sees them at once.
+    private func forgetPicturesLater() {
+        let touch = lock.withLock { touches }
+        reading.asyncAfter(deadline: .now() + Self.memory) { [self] in
+            lock.withLock { if touch == touches { pictures = [:] } }
         }
     }
 

@@ -192,20 +192,5 @@ final class SongQueue: @unchecked Sendable {
     private func run(_ words: [String]) -> Data? { tool().flatMap { run(words, with: $0) } }
 
     /// What it prints, or nil if it fails or takes far too long. Only call this on the queue.
-    private func run(_ words: [String], with tool: URL) -> Data? {
-        let process = Process(), output = Pipe()
-        process.executableURL = tool
-        process.arguments = words
-        process.standardInput = FileHandle.nullDevice
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        process.qualityOfService = .userInteractive
-        guard (try? process.run()) != nil else { return nil }
-        let limit = DispatchWorkItem { process.terminate() }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 5, execute: limit)
-        let answer = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        limit.cancel()
-        return process.terminationStatus == 0 ? answer : nil
-    }
+    private func run(_ words: [String], with tool: URL) -> Data? { ForeignProgram.output(of: tool, words, limit: 5) }
 }

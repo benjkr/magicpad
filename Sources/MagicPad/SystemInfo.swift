@@ -1,8 +1,7 @@
 import Foundation
 
-/// Describes this Mac and its developer tools, for the report about an update that failed.
+/// Describes this Mac, for the report about an update that failed.
 enum SystemInfo {
-    /// Takes up to a few seconds, because it asks the developer tools.
     static func collect() async -> [(name: String, value: String)] {
         await withCheckedContinuation { done in
             DispatchQueue.global(qos: .userInitiated).async { done.resume(returning: read()) }
@@ -10,12 +9,11 @@ enum SystemInfo {
     }
 
     private static func read() -> [(name: String, value: String)] {
-        let files = FileManager.default
         let system = ProcessInfo.processInfo
         let bytes = ByteCountFormatter()
         let free = (try? URL(fileURLWithPath: NSTemporaryDirectory())
             .resourceValues(forKeys: [.volumeAvailableCapacityKey]))?.volumeAvailableCapacity
-        var facts = [
+        return [
             ("macOS", system.operatingSystemVersionString),
             ("Mac", "\(sysctl("hw.model")), \(sysctl("machdep.cpu.brand_string"))"),
             ("Architecture", output("/usr/bin/uname", ["-m"])),
@@ -23,25 +21,6 @@ enum SystemInfo {
             ("Free disk space", free.map { bytes.string(fromByteCount: Int64($0)) } ?? ""),
             ("MagicPad is in", Bundle.main.bundlePath),
         ]
-        let tools = output("/usr/bin/xcode-select", ["-p"])
-        // Without the tools, asking them for their version would open a window that offers to
-        // install them.
-        guard files.fileExists(atPath: tools) else { return facts + [("Developer tools", "none (\(tools))")] }
-        let list = { (folder: String) in
-            ((try? files.contentsOfDirectory(atPath: tools + folder)) ?? []).sorted().joined(separator: ", ")
-        }
-        facts += [
-            ("Developer tools", tools),
-            ("Command line tools package", output("/usr/sbin/pkgutil", ["--pkg-info=com.apple.pkg.CLTools_Executables"])),
-            ("Xcode", Bundle(path: "/Applications/Xcode.app")?
-                .object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "not in Applications"),
-            ("Swift", output("/usr/bin/xcrun", ["swiftc", "--version"])),
-            ("SDK in use", output("/usr/bin/xcrun", ["--show-sdk-path"])
-                + ", version " + output("/usr/bin/xcrun", ["--show-sdk-version"])),
-            ("Installed SDKs", list("/SDKs")),
-            ("Swift macro plugins", list("/usr/lib/swift/host/plugins")),
-        ]
-        return facts
     }
 
     private static func sysctl(_ name: String) -> String { output("/usr/sbin/sysctl", ["-n", name]) }
