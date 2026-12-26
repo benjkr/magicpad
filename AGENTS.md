@@ -129,7 +129,9 @@ python sim.py run <name> volume apps practice controls  # all at once, 1 to 7 se
 python sim.py sheet ../build/sim/<name>-volume.mp4 3.5 4.2  # every frame between two times in one picture
 ```
 
-- `--slow 8` is slow motion without another build, `--look light`, `--fps 30` and `--height 480` for a quick look, `--out <folder>`.
+- Use `--fps 30` while trying things out: it saves about a quarter to a third of the time. Use 60, the default, for the final check and for every video the user gets.
+  Mistakes are often only one frame long, and 30 leaves out every second one.
+- `--slow 8` is slow motion without another build, `--look light`, `--height 480` for a smaller video, `--out <folder>`.
 - A scene is a text file in `sim/scenes` with steps like `open`, `move tile:brightness .4`, `press`, `touch .2 .9` and `slide .7 .9 .8`. `python sim.py help` lists them.
   To show a single view, or a design that isn't in the app yet, write a scene in Swift, like `sim/scenes/example.swift`.
 - `python sim.py` explains the rest, and what it can't show: shadows of windows, the update bubble, and whether a real Mac is fast enough.
