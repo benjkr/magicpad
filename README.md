@@ -47,7 +47,7 @@ Good to know:
   are left out. All windows of an app come along. On a shorter control, the way through all apps is shorter too.
 - To pick a single window as well, turn on **Show Windows in Switch Apps** in the menu. It is there once Switch Apps is on the
   trackpad. macOS then asks you to allow MagicPad under Accessibility in System Settings, because it doesn't let apps pick a window without that. From then on,
-  the windows of an app that has several open above its icon. Move your finger up a little to go through them, and down again to
+  an app with several windows has a white dot below its icon for each of them (dark ones in light mode), and its windows open above the icon. Move your finger up a little to go through them, and down again to
   go on with the apps. It shows the windows in the space where you are, and minimized ones. macOS also asks whether MagicPad may
   record the screen. That is for the small pictures of the windows. Without it, they are drawings. The pictures are only taken while
   you use Switch Apps, and never saved.

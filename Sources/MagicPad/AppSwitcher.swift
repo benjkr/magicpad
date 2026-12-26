@@ -86,6 +86,8 @@ final class AppSwitcher: @unchecked Sendable {
     private var pictured: Set<pid_t> = []
     /// Called on the main thread when there is a new picture of a window.
     @MainActor var onPicture: ((UInt32, CGImage) -> Void)?
+    /// Called on the main thread when an app has more or fewer windows than before.
+    @MainActor var onWindowCount: (() -> Void)?
     /// Counts what was chosen, to find out if something is still the latest.
     private var turn = 0
     /// Those that came to the front because the finger passed by. They don't count as used.
@@ -185,28 +187,39 @@ final class AppSwitcher: @unchecked Sendable {
     /// Call this after `readPlaces`, which says who has more than one.
     private func readWindows(of apps: [App]) {
         let isAllowed = lock.withLock { asksForWindows } && AppWindows.isAllowed
-        let (several, touch) = lock.withLock { () -> ([App], Int) in
+        let (several, touch, isFewer) = lock.withLock { () -> ([App], Int, Bool) in
+            let old = windows.count
             guard isAllowed else {
                 windows = [:]
                 pictures = [:]
-                return ([], touches)
+                return ([], touches, old > 0)
             }
             let several = apps.filter { places[$0.id]?.count ?? 0 > 1 }
             for app in apps where !several.contains(where: { $0.id == app.id }) { windows[app.id] = nil }
-            return (several, touches)
+            return (several, touches, windows.count < old)
         }
+        if isFewer { reportWindowCount() }
         for app in several {
             asking.async { [self] in
                 // An app that is too busy to answer still has those from before.
                 guard let (all, front) = AppWindows.windows(of: app.id, name: app.name) else { return }
-                lock.withLock {
-                    guard touch == touches, !visited.contains(app.id), !app.hasQuit else { return }
+                let isOther = lock.withLock {
+                    guard touch == touches, !visited.contains(app.id), !app.hasQuit else { return false }
                     let old = windows[app.id]?.all ?? [], ids = Set(all.map(\.id))
                     for window in old where !ids.contains(window.id) { pictures[window.id] = nil }
                     windows[app.id] = all.count > 1 ? Windows(all: all, chosen: front) : nil
+                    return max(old.count, 1) != max(all.count, 1)
                 }
+                if isOther { reportWindowCount() }
             }
         }
+    }
+
+    /// 1 also means that it isn't known.
+    func windowCount(of app: pid_t) -> Int { lock.withLock { windows[app]?.all.count ?? 1 } }
+
+    private func reportWindowCount() {
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.onWindowCount?() } }
     }
 
     // MARK: Pictures of windows
