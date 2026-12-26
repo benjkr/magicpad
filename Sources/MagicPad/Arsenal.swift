@@ -16,7 +16,7 @@ struct Arsenal: View {
         VStack(alignment: .leading, spacing: 0) {
             title("Sliders")
             grid(.slide, columns: 2, height: 46, spacing: Self.gap)
-            grid(.choose, columns: 1, height: 46, spacing: 0).padding(.top, Self.gap)
+            grid(.choose, .list, columns: 2, height: 46, spacing: Self.gap).padding(.top, Self.gap)
             title("Swipes").padding(.top, 14)
             grid(.swipe, columns: 2, height: 70, spacing: Self.gap)
             title("Buttons").padding(.top, 14)
@@ -36,8 +36,8 @@ struct Arsenal: View {
             .padding(.bottom, 7)
     }
 
-    private func grid(_ gesture: GestureKind, columns: Int, height: CGFloat, spacing: CGFloat) -> some View {
-        let kinds = ControlKind.allCases.filter { $0.gesture == gesture }
+    private func grid(_ gestures: GestureKind..., columns: Int, height: CGFloat, spacing: CGFloat) -> some View {
+        let kinds = ControlKind.allCases.filter { gestures.contains($0.gesture) }
         let width = (Self.width - spacing * CGFloat(columns - 1)) / CGFloat(columns)
         return VStack(alignment: .leading, spacing: Self.gap) {
             ForEach(0..<(kinds.count + columns - 1) / columns, id: \.self) { row in
@@ -93,7 +93,7 @@ private struct ArsenalTile: View {
 
     private var tile: CGSize {
         switch kind.gesture {
-        case .slide, .choose: return CGSize(width: width, height: 46)
+        case .slide, .choose, .list: return CGSize(width: width, height: 46)
         case .swipe: return CGSize(width: width, height: 50)
         case .press: return CGSize(width: 44, height: 44)
         }
@@ -158,7 +158,7 @@ private struct ArsenalTile: View {
     @ViewBuilder
     private var content: some View {
         switch kind.gesture {
-        case .slide, .choose:
+        case .slide, .choose, .list:
             HStack(spacing: 7) {
                 ZStack {
                     Circle().fill(.white.opacity(isDark ? 0.2 : 0.9))
@@ -168,7 +168,11 @@ private struct ArsenalTile: View {
                 .frame(width: 36, height: 36)
                 VStack(alignment: .leading, spacing: 6) {
                     name(size: 11).lineLimit(1).fixedSize()
-                    if kind.gesture == .slide {
+                    if kind.gesture == .list {
+                        VStack(alignment: .leading, spacing: 3) {
+                            ForEach(0..<3, id: \.self) { Capsule().fill(ink.opacity($0 == 0 ? 0.85 : 0.25)).frame(height: 2) }
+                        }
+                    } else if kind.gesture == .slide {
                         Capsule().fill(ink.opacity(0.25))
                             .overlay(alignment: .leading) { Capsule().fill(ink.opacity(0.85)).frame(width: 34) }
                             .frame(height: 3)

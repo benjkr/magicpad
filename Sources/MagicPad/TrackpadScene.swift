@@ -77,7 +77,7 @@ struct WindowView: View {
                 }
                 // Above all plates, because they reach over the next one.
                 ForEach(model.items) { item in
-                    if item.kind.gesture != .press {
+                    if item.kind.canTurn {
                         TurnButton(look: item.look, pointed: model.pointed, phase: model.turnButton, kind: item.kind, size: layout.smallPad)
                     }
                 }

@@ -14,7 +14,7 @@ struct ControlRegion: View {
             switch item.kind.gesture {
             case .slide: LevelFill(model: model, look: look, level: item.level, scale: scale)
             case .swipe: SkipGlow(model: model, look: look, skip: item.skip)
-            case .choose: ChoiceGlow(model: model, look: look, choice: item.choice, scale: scale)
+            case .choose, .list: ChoiceGlow(model: model, look: look, choice: item.choice, scale: scale)
             case .press: PressGlow(model: model, isPressed: item.isPressed)
             }
         }

@@ -3,38 +3,19 @@ import AppKit
 /// A window with the popup. It lies over everything and lets clicks through.
 @MainActor
 final class Popup {
-    /// Room around it for its shadow.
-    private static let margin: CGFloat = 28
-
-    private let design: PopupDesign
-    let notch: CGSize
+    let notch: Notch
     private let panel: NSPanel
     private let view: PopupView
-    private let liquid: Liquid?
     /// How long it takes to disappear.
-    var fadeTime: Double { design == .corner ? 0.4 : 0.5 }
+    static let fadeTime = 0.5
 
-    init(_ design: PopupDesign, notch: CGSize) {
-        self.design = design
+    init(notch: Notch) {
         self.notch = notch
-        let size: CGSize, anchor: CGPoint
-        if design == .corner {
-            size = CGSize(width: 318 + 2 * Self.margin, height: PopupLayout.pillHeight + 2 * Self.margin)
-            anchor = CGPoint(x: size.width - Self.margin, y: Self.margin)
-        } else {
-            size = CGSize(width: notch.width + 460, height: notch.height + 150)
-            anchor = CGPoint(x: size.width / 2, y: 0)
-        }
-        liquid = design == .corner ? Liquid() : nil
-        view = PopupView(design, notch: notch, size: size, anchor: anchor, liquid: liquid)
-        let content = NSView(frame: CGRect(origin: .zero, size: size))
-        if let liquid {
-            content.addSubview(liquid.model.makeView(size: size, anchor: anchor))
-        }
-        content.addSubview(view)
+        let size = CGSize(width: notch.size.width + 460, height: notch.size.height + 150)
+        view = PopupView(notch: notch, size: size)
         panel = GlassPanel(
-            contentRect: content.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        panel.contentView = content
+            contentRect: view.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        panel.contentView = view
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
@@ -48,15 +29,9 @@ final class Popup {
 
     /// Gets ready, still invisible, so that it can appear at once.
     func prepare(on screen: NSScreen) {
-        if design == .corner {
-            let visible = screen.visibleFrame, overhang = Self.margin - 12
-            panel.setFrameOrigin(NSPoint(
-                x: visible.maxX - panel.frame.width + overhang, y: visible.maxY - panel.frame.height + overhang))
-        } else {
-            let middle = screen.notch?.midX ?? screen.frame.midX
-            panel.setFrameOrigin(NSPoint(
-                x: (middle - panel.frame.width / 2).rounded(), y: screen.frame.maxY - panel.frame.height))
-        }
+        let middle = screen.popupNotch.middle
+        panel.setFrameOrigin(NSPoint(
+            x: (middle - panel.frame.width / 2).rounded(), y: screen.frame.maxY - panel.frame.height))
         panel.showInEverySpace()
     }
 
@@ -75,7 +50,6 @@ final class Popup {
     func hide() { view.hide() }
 
     func close() {
-        liquid?.stop()
         panel.orderOut(nil)
     }
 }

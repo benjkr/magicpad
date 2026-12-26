@@ -3,8 +3,8 @@ import MagicPadCore
 
 /// The small popup that says what a finger did. macOS only shows its own for the volume keys.
 ///
-/// It comes out of the notch if the screen with the pointer has one, and is in the top right corner otherwise. This
-/// decides what it shows and for how long. `PopupView` draws it.
+/// It comes out of the notch of the screen with the pointer, or out of the upper edge if it has none. This decides what it
+/// shows and for how long. `PopupView` draws it.
 @MainActor
 final class Overlay: NSObject {
     enum Content {
@@ -17,11 +17,8 @@ final class Overlay: NSObject {
         case skip(Skip)
     }
 
-    private let corner = Popup(.corner, notch: .zero)
-    /// The one that comes out of the notch, once there is a screen that has one.
-    private var atNotch: Popup?
-    /// The one that was used last.
-    private lazy var popup = corner
+    /// For the screen that was used last.
+    private var popup = Popup(notch: Notch(size: CGSize(width: 190, height: 32), isReal: false))
     private var state = PopupState()
     /// What the popup turns into, right after it appears.
     private var nextSymbol: PlaybackSymbol?
@@ -116,7 +113,7 @@ final class Overlay: NSObject {
     @objc private func fadeOut() {
         cancel(#selector(findSong))
         popup.hide()
-        perform(#selector(close), with: nil, afterDelay: popup.fadeTime)
+        perform(#selector(close), with: nil, afterDelay: Popup.fadeTime)
     }
 
     @objc private func close() { popup.close() }
@@ -155,11 +152,10 @@ final class Overlay: NSObject {
         let mouse = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main
         else { return nil }
-        if let notch = screen.notch?.size {
-            if atNotch?.notch != notch { atNotch = Popup(.notch, notch: notch) }
-            popup = atNotch ?? corner
-        } else {
-            popup = corner
+        let notch = screen.popupNotch.notch
+        if popup.notch != notch {
+            popup.close()
+            popup = Popup(notch: notch)
         }
         popup.prepare(on: screen)
         return screen

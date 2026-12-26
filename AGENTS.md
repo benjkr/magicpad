@@ -24,7 +24,7 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 | `Sources/MagicPadCore` | Logic without Apple frameworks: controls, gestures, areas, versions, build progress, the report about a failed update. Has unit tests. |
 | `Sources/MagicPadCore/Control.swift` | All controls there are, with their names and texts, and which gesture each one uses |
 | `Sources/MagicPadCore/ControlBoard.swift` | Which control a finger uses, if there are several, and which one stays open when it lifts |
-| `Sources/MagicPadCore/PadGesture.swift`, `SlideGesture.swift`, `ChooseGesture.swift`, `SwipeGesture.swift`, `PressGesture.swift` | The gestures. Controls share them. `ChooseGesture` goes through a row of things, like apps. |
+| `Sources/MagicPadCore/PadGesture.swift`, `SlideGesture.swift`, `ChooseGesture.swift`, `SwipeGesture.swift`, `PressGesture.swift`, `ListGesture.swift` | The gestures. Controls share them. `ChooseGesture` goes through a row of things, like apps, and `ListGesture` through a long list, where things can also be moved and thrown away. Both only finish when the key is let go. |
 | `Sources/MagicPad/ControlActions.swift` | What each control changes on the Mac. The files it uses do the work, like `DisplayBrightness.swift` or `SystemActions.swift`. |
 | `Sources/MagicPad/LevelControl.swift` | What all sliders have in common: changing a level in the background |
 | `Sources/MagicPad/SlideTracker.swift` | Feeds fingers to `ControlBoard` and changes levels on the trackpad's thread, and reports to the main thread what to show |
@@ -36,13 +36,17 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 | `Sources/MagicPad/WindowDots.swift` | The dots below an icon in Switch Apps, one for each window of an app that has several. They use the same list as the windows above the icon, so they are only there when that is turned on. |
 | `Sources/MagicPad/LiquidBody.swift`, `Sources/MagicPadCore/LiquidOutline.swift` | The glass of that popup: row, risen icon and windows flow together like drops, and the drop around the chosen one lies on top. A line around them masks a blur, which takes about 1.5 ms for each picture. Apple's own merging glass took 3 for the row alone. |
 | `Sources/MagicPadCore/StickyDrop.swift` | The drop of glass around the chosen one: a body, which leans toward the finger, and a tail that comes just behind. It gets a little longer on its way but stays one drop: with a tail that held on and a thread that tore, the user found it way too sticky. To the windows, it rises through the bridge first and then goes to the side. |
+| `Sources/MagicPadCore/SongList.swift` | Queue: what Spotify's program says, how the list is after a change, and what to tell it. The queue can change while a finger is on it, so commands go by the song and not by its place. |
+| `Sources/MagicPad/SongQueue.swift` | Queue: runs `spotify_cli` from inside Spotify's app, which nothing documents, and keeps track of what comes next. One run takes a while, so the list is read before it is needed. |
+| `Sources/MagicPad/SongCovers.swift` | Queue: the covers, from Spotify's public address for link previews. Only for the songs that can be seen and a few more. |
+| `Sources/MagicPad/QueueDrawer.swift`, `QueueView.swift` | Queue: the popup, a black card out of the notch and a drawer of glass behind it. Rows exist only while they can be seen, and their texts are drawn once. |
 | `Sources/MagicPad/RowMotion.swift` | Moving for every picture on the screen, and the springs of what else moves in the popup |
 | `Sources/MagicPad/MediaControl.swift`, `PlaybackState.swift` | Play and pause, and whether something is playing: a script in `osascript` that stays open, because macOS only tells Apple's own programs |
 | `Sources/MagicPad/Overlay.swift` | The popup: a level, whose bar folds up into the play or pause symbol, skipped songs, and short messages. This decides what it shows, where and for how long. |
-| `Sources/MagicPad/Popup.swift`, `PopupLayout.swift` | The window of the popup, and where everything is on it: black out of the notch, or glass in the corner of screens without one |
-| `Sources/MagicPad/PopupView.swift`, `LevelBar.swift`, `Motion.swift` | What is on the popup, as layers. On black, Core Animation moves it. On glass, it follows the glass. |
-| `Sources/MagicPad/Liquid.swift` | The glass of the popup in the corner, on springs of its own: it gives way like a drop |
+| `Sources/MagicPad/Popup.swift`, `PopupLayout.swift` | The window of the popup, and where everything is on it: black out of the notch, or out of the upper edge of screens without one. |
+| `Sources/MagicPad/PopupView.swift`, `LevelBar.swift`, `Motion.swift` | What is on the popup, as layers. Core Animation moves it. |
 | `Sources/MagicPad/NotchBody.swift` | Where the notch is, and the black shape that comes out of it |
+| `Sources/MagicPad/MeltingBody.swift` | The black shape where there is no notch: a drop that opens into the card, and melts back into the upper edge with the cover in its middle. It moves as if there was a notch, plus a short movement from the drop to there, because the user wants both to be done at the same time. It must never stop at a notch that isn't there, and the user found sliding out or only shrinking too plain. |
 | `Sources/MagicPad/NowPlaying.swift`, `HelperScript.swift` | The song that is playing and its cover, and the script in `osascript` that this and `PlaybackState.swift` ask |
 | `Sources/MagicPad/OwnSpace.swift` | A space of its own above all others, so that the popup and what catches clicks are also there over apps in full screen |
 | `Sources/MagicPad/Trackpads.swift` | Fingers, from the private MultitouchSupport framework |
@@ -123,6 +127,7 @@ ignores, so they exist only on that PC. Run them from that folder in Git Bash. T
    middle of the animations. For changed animations, `bash slow.sh <project folder>` builds a copy called `slow` whose animations take 6 times
    as long, and `python pickup.py slow dark` takes stills of dragging a control out of the arsenal, letting go and dragging it back.
    Before a release, also run `bash tools27.sh <project folder>`: it builds as if with the tools for macOS 27, which the test Mac doesn't have.
+   For Queue, `python nowsmd.py python queuetest.py <name>` checks it with `vmtest/fakespotify.py` in place of Spotify, which the test Mac doesn't have. `queuetest.py <name> <file>` uses a queue from a file.
    For Switch Apps, `switchtest.py`, `switchedge.py` and `switchspace.py` check with real apps what ends up in front. `python nowsmd.py python switchtouch.py <name>` checks that the row is there as soon as a finger touches. `switchfull.py` checks that the row is there over apps in full screen. `switchglass.py <name> dark` takes stills of the popup while the finger moves. `bash snapslow.sh <project folder>`, then `python snapslow.py snapslow dark`, takes them with the popup 8 times slower.
    `python nowsmd.py python windowtest.py <name>` checks the windows in Switch Apps with real windows (parts: `windows`, `more`, `off`, `short`). `bash snapslow.sh <project folder> <name>`, then
    `python nowsmd.py python windowglass.py <name> dark slow`, takes stills of how they open and how the glass flies up. `stickyglass.py` does the same with closer steps of how the glass sticks and flows. The copy has to be allowed under Accessibility and Screen Recording on the test Mac, once for each
@@ -135,8 +140,8 @@ ignores, so they exist only on that PC. Run them from that folder in Git Bash. T
 4. **Test updating**, if that changed: `PROJECT=<project folder> bash updpack.sh`, then `python upd.py same`, `bad` and `good`. This uses local files. `good` takes
    about 10 seconds. Run `updpack.sh` again after `good`, because that replaces the test copy.
 
-   For the popup, `python notchshots.py <name> dark notch corner` takes stills of both kinds. `bash notchslow.sh <project folder>`, then
-   `python notchslow.py dark notch corner`, shows it 8 times slower: opening, folding up, the next song and closing. The test Mac has no notch. These scripts pretend one
+   For the popup, `python notchshots.py <name> dark notch` takes stills. `bash notchslow.sh <project folder>`, then
+   `python notchslow.py dark notch`, shows it 8 times slower: opening, folding up, the next song and closing. The test Mac has no notch. These scripts pretend one
    (`defaults write <app> notch -array <width> <height>`, only in dev builds) and draw it into the pictures. What moves behind it can't be seen on a real one either.
 
 5. **Test the "Updated" notification**, if that changed: `python notif.py allow` and `deny`.
@@ -171,6 +176,8 @@ python sim.py sheet ../build/sim/<name>-volume.mp4 3.5 4.2  # every frame betwee
   Mistakes are often only one frame long, and 30 leaves out every second one.
 - `--slow 8` is slow motion without another build, `--look light`, `--height 480` for a smaller video, `--out <folder>`.
 - `touch` rests a finger on Switch Apps, lifts it, and slides from there both ways, with the key let go in between.
+- `queue` goes through the queue, plays a song, moves one and throws one away. `queuewindow` adds the control and tries it. `nonotch` shows the popups on a screen that has no notch.
+  `notch 190 32` in a script gives the screen a notch.
 - `windows` goes up to the windows of an app in Switch Apps and down again. The glass there is best checked with `--slow 4` and `sheet`.
 - `permissions` goes from the first use of Switch Apps through the panel for its permissions to the windows. In other scenes, everything is allowed. `badge` shows the badge in the Controls window and the drop with its text that is pulled out of it.
 - `rest` shows the popup when a finger only touches a slider, and taps on it.
@@ -178,7 +185,7 @@ python sim.py sheet ../build/sim/<name>-volume.mp4 3.5 4.2  # every frame betwee
 - A scene is a text file in `sim/scenes` with steps like `open`, `move tile:brightness .4`, `press`, `touch .2 .9` and `slide .7 .9 .8`. `python sim.py help` lists them.
   To show a single view, or a design that isn't in the app yet, write a scene in Swift, like `sim/scenes/example.swift`.
 - `sim/scenes/popups.swift` shows the popup with and without a notch: `python sim.py build popups scenes/popups.swift`, then
-  `python sim.py run popups notch corner late latecorner`. In the last two, the cover arrives after the song. The songs are in `sim/fake/NowPlaying.swift`.
+  `python sim.py run popups notch plain late lateplain`. In the last two, the cover arrives after the song. The songs are in `sim/fake/NowPlaying.swift`.
 - `python sim.py` explains the rest, and what it can't show: shadows of windows, the update bubble, and whether a real Mac is fast enough.
 - What talks to the Mac, like the volume or the trackpad, is replaced by the files in `sim/fake`. If such a file changes in the app, change its fake one in the
   same commit, or `sim.py build` fails.
@@ -198,7 +205,7 @@ python sim.py sheet ../build/sim/<name>-volume.mp4 3.5 4.2  # every frame betwee
 | `bash turn.sh python filmperm.py <name> dark` (or `light`) | The panel for the permissions of these windows, from the first use of Switch Apps, with the real System Settings (about 35 seconds). That the switches there get turned on is pretended. |
 | `bash turn.sh python filmbadge.py <name> dark` (or `light`) | The badge on Switch Apps: dragging the control on, the bubble, Allow, and how the badge changes (about 30 seconds) |
 | `python filmplay.py dark` (or `light`) | Tapping to pause and play, and a slide right after (about 20 seconds). `-zoom.mp4` also shows the popup enlarged, `-sheet.png` its steps. |
-| `bash notchslow.sh <project folder> 5 notchfilm`, then `python filmnotch.py dark notch` (or `corner`) | The popup: volume, pause, play, songs (about 90 seconds). It films a copy that is 5 times slower and plays that 5 times faster, because the recorder gets too few pictures. |
+| `bash notchslow.sh <project folder> 5 notchfilm`, then `python filmnotch.py dark notch` | The popup: volume, pause, play, songs (about 90 seconds). It films a copy that is 5 times slower and plays that 5 times faster, because the recorder gets too few pictures. |
 | `python filmspaces.py <name> dark` (or `light`) | The popup on the desktop and in two apps that were in full screen before MagicPad started (about 25 seconds) |
 | `bash failpack.sh <project folder>`, then `python failtest.py film 1654,227` | An update that fails, and Copy for Agent. What it copied is in `p/prompt.txt`. |
 | `python bubble.py film <name>` | Every way to close the update bubble, and hiding the progress (about 45 seconds). Writes `p/bubble.mp4`. |

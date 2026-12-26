@@ -1,0 +1,33 @@
+# What comes out of the notch, on a screen that has none: the volume, the next song, and the queue
+control volume 0 1 .8 1
+control songs 0 .5 .4 .75
+control queue .55 .85 .1 .75
+region 480 0 1120 630
+retina
+trackpad on
+wait 1.4
+option down
+touch .3 .9
+wait .1
+slide .6 .9 .8
+wait .3
+still volume
+lift
+wait 1.4
+touch .15 .6
+slide .35 .6 .25
+lift
+wait .35
+still song
+wait 2.4
+touch .7 .7
+wait .4
+slide .7 .42 .8
+wait .4
+still queue
+lift
+wait .4
+option up
+wait .9
+still plays
+wait 2.3

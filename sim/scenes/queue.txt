@@ -1,0 +1,59 @@
+# The queue: down the list, lift, on from there and further at the edge, and let go of the key to play. Then take a song out and move
+# it, and throw one away, with the key held all the time. That leaves nothing chosen, so letting go changes nothing.
+control queue .3 .7 .1 .95
+region 480 0 1120 630
+retina
+notch 190 32
+trackpad on
+wait .4
+option down
+touch .5 .84
+wait .5
+slide .5 .5 .8
+wait .3
+still way
+lift
+wait .6
+still open
+touch .62 .7
+wait .2
+slide .62 .5 .5
+slide .6 .07 .3
+wait .9
+still roll
+slide .6 .19 .35
+wait .4
+still choose
+lift
+wait .4
+option up
+wait .1
+still fly
+wait 1.8
+option down
+touch .42 .84
+wait .4
+slide .42 .52 .7
+wait .3
+slide .6 .52 .4
+wait .3
+still out
+slide .6 .72 .8
+wait .4
+lift
+wait .7
+still stays
+touch .58 .8
+wait .2
+slide .58 .7 .4
+wait .3
+slide .4 .7 .5
+wait .2
+still remove
+wait .2
+lift
+wait .15
+still gone
+wait .8
+option up
+wait .9

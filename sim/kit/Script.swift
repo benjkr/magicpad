@@ -30,6 +30,7 @@ final class Script {
             case "retina": sim.scale = 2
             case "level": Fake.levels[line[1]] = Double(line[2])
             case "paused": Fake.isPlaying = false
+            case "nospotify": SongQueue.shared.list = nil
             case "apps": AppSwitcher.names = line.dropFirst().map { $0.replacingOccurrences(of: "_", with: " ") }
             case "control":
                 if controls == Control.save(Control.standard) { controls = [:] }
@@ -41,7 +42,9 @@ final class Script {
                 sim.drawNotch(CGSize(width: numbers[0], height: numbers[1]))
             default:
                 // Not saved, so that simulations at the same time don't get in each other's way.
-                UserDefaults.standard.setVolatileDomain(["controls": controls].merging(notch.map { ["notch": $0] } ?? [:]) { $1 }, forName: UserDefaults.argumentDomain)
+                var settings: [String: Any] = ["controls": controls]
+                if let notch { settings["notch"] = notch }
+                UserDefaults.standard.setVolatileDomain(settings, forName: UserDefaults.argumentDomain)
                 delegate.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
                 sim.eachFrame { [self] in step($0) }
                 return

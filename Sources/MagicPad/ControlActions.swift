@@ -68,5 +68,6 @@ enum ControlActions {
     @MainActor
     static func prepare(_ kinds: Set<ControlKind>) {
         if kinds.contains(.apps) { AppSwitcher.shared.start() }
+        if kinds.contains(.queue) { SongQueue.shared.start() } else { SongQueue.shared.stop() }
     }
 }

@@ -80,7 +80,15 @@ final class ControlItem: Identifiable {
         } else {
             skip.set(nil)
         }
-        if case .choose(let choice) = progress { self.choice.set(choice) } else { choice.set(nil) }
+        switch progress {
+        case .choose(let choice): self.choice.set(choice)
+        // It has too many for one part each. The first one is at the top, which is the last one of an upright control.
+        case .list(let place):
+            choice.set(place.map {
+                Choice(index: 5 - Int(($0.position / Double(max($0.count - 1, 1)) * 5).rounded(.up)), count: 6)
+            })
+        default: choice.set(nil)
+        }
         isPressed.set(isTouched && progress == .press)
     }
 

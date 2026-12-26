@@ -49,6 +49,8 @@ public enum GestureEvent: Equatable, Sendable {
     case chose(Choice)
     /// One of the parts of what is chosen, like a window of an app.
     case chosePart(Choice)
+    /// The finger lifted and did this to a list, which stays open, or the key was let go and it is over.
+    case finished(ListAction)
     /// The finger lifted, but the control stays open for the next one. `wasTap` is true when it touched briefly without moving.
     case lifted(wasTap: Bool)
     /// The key was let go, or the finger lifted without having done anything.
@@ -61,6 +63,7 @@ public enum GestureProgress: Equatable, Sendable {
     /// Nil until it has gone far enough.
     case swipe(Skip?)
     case choose(Choice?)
+    case list(ListPlace?)
     case press
 }
 
@@ -72,6 +75,8 @@ public enum GestureKind: Equatable, Sendable {
     case swipe
     /// Goes through a row of things.
     case choose
+    /// Goes through a long list, where things can also be moved and thrown away.
+    case list
     /// Does one thing, for a tap or a press.
     case press
 
@@ -80,6 +85,7 @@ public enum GestureKind: Equatable, Sendable {
         case .slide: return SlideGesture(area: area, jumpsToFinger: jumpsToFinger)
         case .swipe: return SwipeGesture(area: area)
         case .choose: return ChooseGesture(area: area)
+        case .list: return ListGesture(area: area)
         case .press: return PressGesture(area: area)
         }
     }

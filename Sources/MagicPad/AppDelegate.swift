@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let overlay = Overlay()
     private let appRow = AppRow()
     private lazy var guide = PermissionGuide()
+    private let queueDrawer = QueueDrawer()
     private var controlsWindow: ControlsWindow?
     private lazy var tracker = SlideTracker(debug: debug)
     private let pointer = PointerLock()
@@ -40,8 +41,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         tracker.jumpsToFinger = UserDefaults.standard.bool(forKey: Self.jumpKey)
         _ = guide
         tracker.controls = savedControls
-        ControlActions.prepare(Set(tracker.controls.map(\.kind)))
+        prepareControls()
         buildMenu()
+        SongQueue.shared.onFailure = { [weak self] readout in
+            self?.queueDrawer.vanish()
+            self?.show(readout)
+        }
         pointer.onPress = { [weak self] in self?.press() }
 
         tracker.onReport = { [weak self] report in
@@ -81,7 +86,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 touched = kind
                 hasPressed = !kind.canPress
                 pointer.engage()
-                if kind.gesture != .choose { overlay.prepare() }
+                switch kind.gesture {
+                case .choose: break
+                // Both come out of the notch.
+                case .list: overlay.hide(after: 0)
+                default:
+                    queueDrawer.shut()
+                    overlay.prepare()
+                }
                 checkSlide(after: SlideTracker.quietLimit)
             case .found(let kind, let level):
                 if kind == .volume { volume = level }
@@ -93,13 +105,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if kind == .volume { volume = level }
                 overlay.show(.level(kind, level))
             case .missing(let kind):
-                overlay.show(.message(kind.missing))
+                let readout = kind == .queue ? SongQueue.shared.missing : kind.missing
+                if debug { print("popup: \(readout.text)") }
+                overlay.show(.message(readout))
             case .skipped(.songs, let skip):
                 overlay.show(.skip(skip))
             case .skipped(let kind, let skip):
                 ControlActions.swipe(kind, skip) { [weak self] in self?.show($0) }
             case .reached(let entries, let reach, let windows, let part):
                 appRow.show(entries, reach, windows, part)
+            case .opened(let songs):
+                queueDrawer.open(songs)
+            case .went(let place):
+                queueDrawer.show(place)
+            case .did(let action):
+                queueDrawer.did(action)
+            case .finished(let action):
+                queueDrawer.finish(action)
             case .lifted(let wasTap):
                 overlay.untouch()
                 checkSlide(after: SlideTracker.keyInterval)
@@ -196,12 +218,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             songArea: defaults.array(forKey: Self.areaKeys.songs) as? [Double])
     }
 
+    /// Gets ready what would make the first use slow.
+    private func prepareControls() {
+        let kinds = Set(tracker.controls.map(\.kind))
+        ControlActions.prepare(kinds)
+        if kinds.contains(.queue) { queueDrawer.warmUp() }
+    }
+
     private func makeControlsWindow() -> ControlsWindow {
         let model = TrackpadModel(controls: tracker.controls)
         model.onChange = { [weak self] controls in
             self?.tracker.controls = controls
             UserDefaults.standard.set(Control.save(controls), forKey: Self.controlsKey)
-            ControlActions.prepare(Set(controls.map(\.kind)))
+            self?.prepareControls()
         }
         return ControlsWindow(model: model, guide: guide)
     }

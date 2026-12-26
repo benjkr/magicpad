@@ -1,6 +1,25 @@
 import AppKit
 
+/// What the popups come out of.
+struct Notch: Equatable {
+    var size: CGSize
+    /// Where there is none, they come out of the upper edge of the screen like a drop, and melt back into it. See `MeltingBody`.
+    var isReal: Bool
+
+    /// What a popup becomes when it closes: hidden behind the notch. Without one, it moves as if there was one, so that it
+    /// takes just as long, and `MeltingBody` turns that into a drop.
+    var closed: CGRect {
+        CGRect(x: -size.width / 2 + 4, y: 0, width: max(size.width - 8, 0), height: max(size.height - 3, 0))
+    }
+}
+
 extension NSScreen {
+    /// The notch, or else one as large as on a MacBook in the middle of the upper edge.
+    var popupNotch: (notch: Notch, middle: CGFloat) {
+        guard let notch else { return (Notch(size: CGSize(width: 190, height: 32), isReal: false), frame.midX) }
+        return (Notch(size: notch.size, isReal: true), notch.midX)
+    }
+
     /// The cutout for the camera, in the coordinates of all screens. Nil if this screen has none.
     var notch: CGRect? {
         #if DEV_BUILD
@@ -22,6 +41,12 @@ extension NSScreen {
 @MainActor
 final class NotchBody {
     private static let ear: CGFloat = 8
+    /// It goes on above the edge of the screen, so that only its lower edge moves.
+    private static let hidden: CGFloat = 60
+
+    static func reaching(_ frame: CGRect) -> CGRect {
+        CGRect(x: frame.minX, y: -hidden, width: frame.width, height: frame.maxY + hidden)
+    }
 
     /// What goes behind everything on the popup.
     let back = CALayer()
@@ -54,17 +79,18 @@ final class NotchBody {
         shade.startPoint = CGPoint(x: 0.5, y: 0)
         shade.endPoint = CGPoint(x: 0.5, y: 1)
         shade.locations = [NSNumber(value: Double(notch.height * 0.5 / 400)), NSNumber(value: Double((notch.height + 6) / 400))]
-        shade.frame = CGRect(x: 0, y: 0, width: 1000, height: 400)
+        shade.frame = CGRect(x: 0, y: Self.hidden, width: 1000, height: 400)
         rim.mask = shade
     }
 
     func move(to frame: CGRect, radius: CGFloat, with motion: Motion?) {
-        fill.move(to: frame, radius: radius, with: motion)
-        rim.move(to: frame, radius: radius, with: motion)
+        for layer in [fill, rim] { layer.move(to: Self.reaching(frame), radius: radius, with: motion) }
+        // Only where its sides reach the edge, and not just its round corners.
+        let ear = min(max(frame.maxY - radius, 0), Self.ear)
         // They overlap a little, so that no line is left between them.
         ears[0].move(
-            to: CGRect(x: frame.minX - Self.ear, y: 0, width: Self.ear + 0.5, height: Self.ear), with: motion)
-        ears[1].move(to: CGRect(x: frame.maxX - 0.5, y: 0, width: Self.ear + 0.5, height: Self.ear), with: motion)
+            to: CGRect(x: frame.minX - ear, y: 0, width: ear + 0.5, height: ear), with: motion)
+        ears[1].move(to: CGRect(x: frame.maxX - 0.5, y: 0, width: ear + 0.5, height: ear), with: motion)
     }
 
     /// What is left of a square when a quarter of a circle is cut out of it.
