@@ -51,12 +51,15 @@ Good to know:
   up older ones, and turning around goes back. Slide to the left to go straight to the last one in the row, and on from there. Let go of the key to stay in an app. The glass around the icon shows where you are, and flows along with your finger. Apps without a window
   are left out. All windows of an app come along. On a shorter control, the way through all apps is shorter too.
 - Switch Apps can also pick a single window. After you use it for the first time, a small panel offers this and takes you to the
-  right places in System Settings: macOS doesn't let apps pick a window unless you allow it under Accessibility. The panel
+  right places in System Settings: macOS doesn't let apps pick a window unless you allow it under Accessibility. Since macOS 27.3, that is **System & App Protection
+  Override**: click **+**, MagicPad and **Override System Protections**, then **OK** five times and **Allow**. The red warning there lists everything an
+  app could do with it, and there is no smaller choice for all apps. MagicPad only lists your windows and brings them to the front. With
+  **Choose Apps** instead, it works for the apps you add there and set to Always. The panel
   notices by itself when you did. **Not Now** ends it for good. Later, you can turn on **Show Windows in Switch Apps** in the settings, under **General**,
   once Switch Apps is on the trackpad. If macOS doesn't allow it, there is a button next to it that opens the panel again. While something isn't allowed, Switch Apps also has a small badge in the window with your controls: click it to see what is missing and to allow it. Once it is allowed, an app with several windows has a white dot below its icon for each of them (dark ones in light mode), and its windows open above the icon. Move your finger up a little to go through them, and down again to
   go on with the apps. It shows the windows in the space where you are, and minimized ones. Screen Recording,
   the other permission in the panel, is optional: it is for the small pictures of the windows. Without it, they are drawings. The pictures stay on your Mac, are only taken while
-  you use Switch Apps, and are never saved.
+  you use Switch Apps, and are never saved: they are only in memory, and gone a minute after you last used it.
 - On Queue, put your finger down to see what Spotify plays next, and slide down the list. Let go of the key to play the song where you are. Those before
   it stay in the queue. At the lower edge of the trackpad, the list rolls on by itself, and at the upper edge back. Slide to the right to take a song out, move it up or down, and lift
   your finger to put it there. Slide to the left and lift your finger to throw it away. The list stays open meanwhile. Go back to the top if you don't want to change anything. Spotify has to be open, and new enough to come with
@@ -67,7 +70,7 @@ Good to know:
 
 ## Install
 
-Needs macOS 13 or later. This builds MagicPad on your Mac, puts it in Applications and starts it:
+Needs macOS 13 or later. This downloads the newest release, checks its signature, puts it in Applications and starts it:
 
 ```sh
 git clone https://github.com/benjkr/magicpad.git
@@ -75,19 +78,24 @@ cd magicpad
 bash build-run.sh --install
 ```
 
-The first time takes a minute or two, because Apple's compiler has to get ready. After that, building takes seconds.
-The script offers to install Apple's command line tools if they are missing. Without `--install`, it only
-builds and starts `build/MagicPad.app`. To start MagicPad with your Mac, add it in
-System Settings > General > Login Items.
+To start MagicPad with your Mac, add it in System Settings > General > Login Items. You can also download `MagicPad.zip` from the
+[newest release](https://github.com/benjkr/magicpad/releases/latest) yourself. MagicPad isn't registered with Apple, so macOS then warns you about it the first time.
+
+To build it from the source instead, run `bash build-run.sh`. It builds and starts `build/MagicPad.app`, and offers to install Apple's command line tools if
+they are missing. The first time takes a minute or two.
 
 ## Update
 
 Choose **Check for Updates…** in the menu. If there is a newer [release](https://github.com/benjkr/magicpad/releases),
-MagicPad downloads its source, builds it on your Mac, replaces itself and restarts. A notification tells you when
+MagicPad downloads it, checks it, replaces itself and restarts. A notification tells you when
 it is done. Apart from this, MagicPad only goes online for the covers in Queue, see below.
 
-If the update fails, the version you have stays as it is. **Copy for Agent** then copies a prompt for a coding agent,
-with the versions, the log and details about your Mac and its developer tools. Your user name is left out.
+Every release is signed with a certificate, and MagicPad only takes updates with the same one. The key for it isn't on GitHub, so not even someone who gets into
+the account there can give you another program. Each release also says the SHA-256 of its download, which MagicPad compares, and you can too:
+`shasum -a 256 MagicPad.zip`.
+
+If the update fails, or the new version doesn't start, the version you have stays as it is. **Copy for Agent** then copies a prompt for a coding agent,
+with the versions, the log and details about your Mac. Your user name is left out.
 
 ## If something doesn't work
 
@@ -113,7 +121,7 @@ It prints how many trackpads it found, whether it sees the key, and each finger'
   is on the trackpad.
 - The glass shows the windows behind it live, without recording the screen. The soft blur uses a private
   layer type, and falls back to a standard material if a macOS update removes it.
-- It doesn't need the permissions for Accessibility and Screen Recording, unless you want to pick single windows in Switch Apps. So that
-  macOS remembers them after an update, MagicPad says who it is by its identifier (`local.magicpad`) and not by its exact code, which changes with
-  every build. Another program on your Mac that claims the same identifier would get them too.
+- It doesn't need the permissions for Accessibility (System & App Protection Override since macOS 27.3) and Screen Recording, unless you want to pick single windows in Switch Apps. macOS
+  gives them to every app with the certificate of MagicPad's releases, so they stay after an update, and no other program gets them. A copy that you build yourself has no
+  certificate, only a name that any program could use too. So better don't allow it anything.
 - The gestures are in `Sources/MagicPadCore`, and controls share them. Test it with `swift test` (needs Xcode on a Mac, and also runs on Linux).

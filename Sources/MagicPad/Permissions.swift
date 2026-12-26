@@ -9,16 +9,27 @@ enum Permission: String, CaseIterable, Sendable {
     /// Pictures of the windows.
     case screenRecording
 
+    /// Since macOS 27.3, Accessibility is only for things like screen readers. Everything else needs System & App Protection
+    /// Override, which has no switch, but a red warning with five things to confirm.
+    static var needsOverride: Bool {
+        #if DEV_BUILD
+        if UserDefaults.standard.bool(forKey: "needsOverride") { return true }
+        #endif
+        return AppWindows.needsOverride
+    }
+
     /// Takes a few milliseconds, and longer for one that is only `afterRestart`, so better not on the main thread.
     var state: PermissionState {
         #if DEV_BUILD
         // Lets tests go on without a real permission: `defaults write <app> pretend "accessibility screenRecording:restart"`, or "none".
+        // `accessibility:some` is for only some apps.
         if let words = UserDefaults.standard.string(forKey: "pretend")?.split(separator: " ") {
-            return words.contains("\(rawValue)") ? .allowed : words.contains("\(rawValue):restart") ? .afterRestart : .missing
+            return words.contains("\(rawValue)") ? .allowed : words.contains("\(rawValue):restart") ? .afterRestart
+                : words.contains("\(rawValue):some") ? .someApps : .missing
         }
         #endif
         switch self {
-        case .accessibility: return AppWindows.isAllowed ? .allowed : .missing
+        case .accessibility: return AppWindows.state
         case .screenRecording: return WindowPictures.isAllowed ? .allowed : Self.isRecordingAllowedForNew ? .afterRestart : .missing
         }
     }
@@ -26,6 +37,7 @@ enum Permission: String, CaseIterable, Sendable {
     /// Makes macOS list MagicPad in System Settings. For the screen, macOS opens a question of its own the first time.
     func request() {
         switch self {
+        case .accessibility where Self.needsOverride: AppWindows.requestOverride()
         case .accessibility:
             // Merely trying to look at another app lists MagicPad. Apple's function for this always opens the question, whose
             // only use is a button to System Settings.
@@ -41,7 +53,7 @@ enum Permission: String, CaseIterable, Sendable {
         }
     }
 
-    /// The page with the switch for it.
+    /// The page with the switch for it. The one for Accessibility also leads to System & App Protection Override.
     @MainActor
     func openSettings() {
         let page = self == .accessibility ? "Privacy_Accessibility" : "Privacy_ScreenCapture"

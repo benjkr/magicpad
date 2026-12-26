@@ -1,0 +1,49 @@
+# The same as permissions since macOS 27.3, where the first one is called System & App Protection Override: first by mistake only for some apps
+control apps .25 .75 .3 .58
+undecided
+override
+region 400 0 1520 1080
+trackpad on
+wait .3
+option down
+touch .45 .42
+wait .3
+slide .52 .42 .3
+wait .4
+lift
+option up
+pointer on
+wait 1.4
+still nothing
+move guide:325,116 .5
+wait .2
+click
+wait 2.4
+still asked
+allow accessibility some
+wait 1.6
+still some
+allow accessibility
+wait 1.4
+still accessibility
+move guide:325,169 .3
+click
+wait .4
+allow screenRecording
+wait 1.4
+still all
+move guide:342,268 .4
+click
+wait .5
+pointer off
+option down
+touch .45 .42
+wait .3
+slide .54 .42 .3
+wait .4
+slide .54 .51 .2
+wait .7
+still windows
+lift
+option up
+wait 1.2

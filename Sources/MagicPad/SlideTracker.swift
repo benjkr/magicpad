@@ -178,7 +178,12 @@ final class SlideTracker: @unchecked Sendable {
                 if debug { print("choose: \(choice.index) \(entry.app.name)") }
             case .chosePart(let choice):
                 guard let window = choices?.go(toWindow: choice.index, at: board.reach?.choice.index ?? 0) else { break }
+                #if DEV_BUILD
+                // Only there: any program could start MagicPad with --debug and read along.
                 if debug { print("window: \(choice.index) \(window.title)") }
+                #else
+                _ = window
+                #endif
             case .finished(let action):
                 if debug { print("queue: \(action)") }
                 if let songs {

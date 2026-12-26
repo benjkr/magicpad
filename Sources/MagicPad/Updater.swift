@@ -1,13 +1,18 @@
 import AppKit
+import CryptoKit
 import MagicPadCore
 
-/// Updates MagicPad from its releases on GitHub. Those contain the source and not a finished app,
-/// so this builds it on this Mac, with the same script as the first time.
+/// Updates MagicPad from its releases on GitHub, which contain the finished app.
+///
+/// `install.sh` only takes one that is signed with our certificate. Its key isn't on GitHub, so not even someone who can publish a release
+/// there can give the user another program. The hash finds a download that is damaged.
 @MainActor
 final class Updater {
     private struct Release: Decodable {
         let tag_name: String
         let html_url: URL
+        /// The text of the release, with the hash of the download.
+        let body: String
     }
 
     private struct Failure: LocalizedError {
@@ -49,6 +54,11 @@ final class Updater {
                 // Without permission for notifications, the bubble says it.
                 if await !notification.show(current) { bubble.show(.updated(current)) }
             }
+        } else if let pending, let current {
+            // `install.sh` has put this version back.
+            found = Version(pending)
+            let error = Failure("MagicPad \(pending) didn't start on this Mac, so \(current) is back.")
+            bubble.show(.failed(error.localizedDescription, log: nil, report: report(on: error)))
         }
     }
 
@@ -98,7 +108,7 @@ final class Updater {
         found = latest
         bubble.show(.available(latest, current: current, notes: release.html_url) { [weak self] in
             guard let self else { return }
-            attempt { try await self.install(release.tag_name, latest) }
+            attempt { try await self.install(release, latest) }
         })
     }
 
@@ -117,41 +127,59 @@ final class Updater {
         return try JSONDecoder().decode(Release.self, from: data)
     }
 
-    private func install(_ tag: String, _ version: Version) async throws {
-        let files = FileManager.default
+    private func install(_ release: Release, _ version: Version) async throws {
+        let files = FileManager.default, target = Bundle.main.bundlePath
+        // macOS starts an app that a browser has downloaded from a hidden place, where it can't be replaced.
+        guard files.isWritableFile(atPath: (target as NSString).deletingLastPathComponent) else {
+            throw Failure("Put MagicPad in Applications first, and open it from there.")
+        }
         try? files.removeItem(at: Self.folder)
         try files.createDirectory(at: Self.folder, withIntermediateDirectories: true)
 
         bubble.show(.working("Downloading…", 0))
-        var url = URL(string: "https://github.com/\(Self.repository)/archive/refs/tags/\(tag).tar.gz")!
+        var url = URL(string: "https://github.com/\(Self.repository)/releases/download/\(release.tag_name)/MagicPad.zip")!
         #if DEV_BUILD
-        if let test = Self.testFolder { url = test.appendingPathComponent("source.tar.gz") }
+        if let test = Self.testFolder { url = test.appendingPathComponent("MagicPad.zip") }
         #endif
-        let (download, response) = try await URLSession.shared.download(from: url)
-        try Self.check(response)
-        let archive = Self.folder.appendingPathComponent("source.tar.gz")
-        try files.moveItem(at: download, to: archive)
-        try await run("/usr/bin/tar", ["-xzf", archive.path, "--strip-components", "1"])
+        let archive = Self.folder.appendingPathComponent("MagicPad.zip")
+        try await download(url, to: archive)
 
-        bubble.update("Building…", 0.05)  // Without bringing it back if it was closed.
-        var progress = BuildProgress(time: ProcessInfo.processInfo.systemUptime)
-        let follow = Timer(timeInterval: 0.2, repeats: true) { [bubble] _ in
-            MainActor.assumeIsolated {
-                let log = (try? String(contentsOf: Self.log, encoding: .utf8)) ?? ""
-                progress.update(log: log, time: ProcessInfo.processInfo.systemUptime)
-                bubble.update(progress.isBuilt ? "Installing…" : "Building…", 0.05 + 0.95 * progress.fraction)
-            }
-        }
-        RunLoop.main.add(follow, forMode: .common)
-        defer { follow.invalidate() }
+        bubble.update("Checking…", 0.8)  // Without bringing it back if it was closed.
+        let hash = SHA256.hash(data: try Data(contentsOf: archive)).map { String(format: "%02x", $0) }.joined()
+        guard release.body.contains(hash) else { throw Failure("The download is damaged: its SHA-256 isn't the one of the release.") }
+        try await run("/usr/bin/ditto", ["-x", "-k", archive.path, Self.folder.path])
+
+        bubble.update("Installing…", 0.9)
+        guard let installer = Bundle.main.path(forResource: "install", ofType: "sh") else { throw Failure("MagicPad is incomplete.") }
         UserDefaults.standard.set(version.description, forKey: Self.pendingKey)
-        // When the build has worked, the script quits this copy, puts the new one in its place and
-        // opens it. If anything goes wrong before that, this copy just keeps running.
-        try await run("/bin/bash", ["build-run.sh", "--install", Bundle.main.bundlePath])
-        throw Failure("The new version was built, but this one is still running.")
+        // When all is fine, the script quits this copy, puts the new one in its place and opens it. If anything goes wrong before
+        // that, this copy just keeps running.
+        try await run("/bin/bash", [installer, Self.folder.appendingPathComponent("MagicPad.app").path, target, version.description])
+        throw Failure("The new version was installed, but this one is still running.")
     }
 
-    private static func check(_ response: URLResponse) throws {
+    private func download(_ url: URL, to place: URL) async throws {
+        var follow: Timer?
+        defer { follow?.invalidate() }
+        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
+            let task = URLSession.shared.downloadTask(with: url) { file, response, error in
+                done.resume(with: Result {
+                    guard let file, let response else { throw error ?? Failure("The download failed.") }
+                    try Self.check(response)
+                    // The file is gone when this returns.
+                    try FileManager.default.moveItem(at: file, to: place)
+                })
+            }
+            let timer = Timer(timeInterval: 0.1, repeats: true) { [bubble] _ in
+                MainActor.assumeIsolated { bubble.update("Downloading…", 0.8 * task.progress.fractionCompleted) }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            follow = timer
+            task.resume()
+        }
+    }
+
+    nonisolated private static func check(_ response: URLResponse) throws {
         guard let status = (response as? HTTPURLResponse)?.statusCode, status != 200 else { return }
         throw Failure(
             status == 403 || status == 429
@@ -172,6 +200,8 @@ final class Updater {
         process.executableURL = URL(fileURLWithPath: program)
         process.arguments = arguments
         process.currentDirectoryURL = Self.folder
+        // Not the settings that MagicPad was started with: they decide which programs a script finds.
+        process.environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory()]
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = output
         process.standardError = output
@@ -182,14 +212,10 @@ final class Updater {
         guard status == 0 else { throw Failure(Self.reason) }
     }
 
-    /// The line of the log that says what went wrong.
+    /// The last line of the log says what went wrong.
     private static var reason: String {
-        let lines = ((try? String(contentsOf: log, encoding: .utf8)) ?? "")
-            .split(whereSeparator: \.isNewline).map(String.init)
-        if let line = lines.first(where: { $0.contains("error: ") }), let start = line.range(of: "error: ") {
-            return "The new version doesn't build on this Mac: \(line[start.upperBound...])."
-        }
-        return lines.last ?? "The build didn't start."
+        ((try? String(contentsOf: log, encoding: .utf8)) ?? "").split(whereSeparator: \.isNewline).last.map(String.init)
+            ?? "The new version couldn't be installed."
     }
 
     #if DEV_BUILD

@@ -38,12 +38,13 @@ public struct FailureReport: Sendable {
             let lines = fact.value.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
             return "- \(fact.name): \(lines.isEmpty ? "unknown" : lines.joined(separator: "; "))"
         }
-        let paths = new.map { " Paths under `MagicPad-update/` in the log are this repo at tag `v\($0)`." } ?? ""
+        let source = new.map { " The new version is this repo at tag `v\($0)`." } ?? ""
         let text = """
             Updating MagicPad failed on a user's Mac. Find the cause and fix it in this repo.
 
-            Copy for Agent collected everything below on that Mac. Its macOS, Swift and SDK may be newer or older \
-            than the ones the release was tested with, so reproduce the error before you fix it.\(paths)
+            Copy for Agent collected everything below on that Mac. MagicPad downloads the finished app from the GitHub release, checks its \
+            SHA-256 and signature, and `assets/install.sh` puts it in place. The Mac may have a newer macOS than the release was tested \
+            with, so reproduce the error before you fix it.\(source)
 
             ## The update
 
@@ -67,7 +68,7 @@ public struct FailureReport: Sendable {
 
     private var shownLog: String {
         guard let log = log?.trimmingCharacters(in: .whitespacesAndNewlines), !log.isEmpty else {
-            return "There is none: it failed before anything was built."
+            return "There is none: it failed before anything was installed."
         }
         var shown = log
         if log.count > Self.longestLog {

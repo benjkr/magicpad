@@ -6,6 +6,7 @@ import MagicPadCore
 ///
 /// macOS only tells their titles, and only brings one of them to the front, if the user allows MagicPad to use
 /// Accessibility. This is the only thing that needs a permission, and it is off until the user turns it on. `PermissionGuide` asks.
+/// Since macOS 27.3, that permission is called System & App Protection Override, and can also be for some apps only.
 /// The app itself has to answer, so never call this on the main thread or on the trackpad's.
 enum AppWindows {
     struct Window: Equatable, @unchecked Sendable {
@@ -24,7 +25,44 @@ enum AppWindows {
     /// How long to wait for an app that hangs, in seconds.
     private static let patience: Float = 0.25
 
-    static var isAllowed: Bool { AXIsProcessTrusted() }
+    static var state: PermissionState {
+        guard AXIsProcessTrusted() else { return .missing }
+        // Since macOS 27.3, that is also true if only a single app may be controlled.
+        guard let override else { return .allowed }
+        return isAllowed(override.allApps, override) ? .allowed : .someApps
+    }
+
+    /// Whether an app can be asked for its windows. False for one that is set to Ask First: macOS would interrupt the user with
+    /// a question. This itself never asks the user anything.
+    static func isAllowed(in bundle: String?) -> Bool {
+        guard let override, state == .someApps else { return state == .allowed }
+        return bundle.map { isAllowed($0 as CFString, override) } ?? false
+    }
+
+    /// Whether macOS has System & App Protection Override.
+    static var needsOverride: Bool { override != nil }
+
+    /// Puts MagicPad at the top of the menu of the + button there. This macOS shows no question for it.
+    static func requestOverride() {
+        guard let override else { return }
+        _ = AXIsProcessTrustedWithOptions(
+            [override.target: override.allApps, kAXTrustedCheckOptionPrompt.takeUnretainedValue(): kCFBooleanTrue!] as CFDictionary)
+    }
+
+    private typealias Override = (target: CFString, allApps: CFString)
+    /// New in macOS 27.3. Looked up by name, because older command line tools don't know these.
+    private static let override: Override? = {
+        func constant(_ name: String) -> CFString? {
+            dlsym(UnsafeMutableRawPointer(bitPattern: -2), name)?.assumingMemoryBound(to: CFString.self).pointee
+        }
+        guard let target = constant("kAXTrustedCheckOptionTargetBundleIdentifier"),
+              let allApps = constant("kAXTrustedCheckTargetAllApplications") else { return nil }
+        return (target, allApps)
+    }()
+
+    private static func isAllowed(_ target: CFString, _ override: Override) -> Bool {
+        AXIsProcessTrustedWithOptions([override.target: target] as CFDictionary)
+    }
 
     /// Those in the space where the user is and minimized ones, always in the same order: the oldest one first. `front` is
     /// the one that comes to the front with the app. Nil if the app doesn't answer.

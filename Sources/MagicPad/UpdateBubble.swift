@@ -231,7 +231,7 @@ private struct BubbleView: View {
         case .available(let version, let current, let notes, let install):
             text(
                 "MagicPad \(version) Is Available",
-                "You have \(current). MagicPad builds the new version on this Mac and restarts.")
+                "You have \(current). MagicPad downloads the new version and restarts.")
             HStack(spacing: 8) {
                 Button("Update", action: install).buttonStyle(BubbleButton(isProminent: true))
                 Button("Later", action: model.close).buttonStyle(BubbleButton())

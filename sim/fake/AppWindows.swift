@@ -12,6 +12,6 @@ enum AppWindows {
             Self(id: id, title: title, size: CGSize(width: 640, height: 420), isMinimized: false)
         }
     }
-    static var isAllowed: Bool { Permission.accessibility.state == .allowed }
+    static var isAllowed: Bool { Permission.accessibility.state.isUsable }
     static func bringToFront(_ window: Window) {}
 }

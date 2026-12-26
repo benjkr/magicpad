@@ -329,7 +329,7 @@ private struct BubbleText: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(badge.title).font(.headline)
-                Text(badge.detail)
+                Text(badge.detail(needsOverride: Permission.needsOverride))
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }

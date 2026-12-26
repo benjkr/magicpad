@@ -1,14 +1,36 @@
 #!/bin/bash
 # Builds MagicPad and starts it. Run on a Mac: bash build-run.sh
-# Add --install to put it in Applications too, or --install <path> for another place.
 # Add --debug to print what the app sees in this window.
+#
+# bash build-run.sh --install downloads the finished MagicPad of this version instead and puts it in Applications, or in
+# another place: --install <path>. It is signed, so macOS knows it again after an update. The updaters up to 0.8.0 run this.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 if [ "$(uname)" != Darwin ]; then
-    echo "MagicPad can only be built on a Mac."
+    echo "MagicPad only runs on a Mac."
     exit 1
 fi
+
+if [ "${1:-}" = --install ]; then
+    version=$(plutil -extract CFBundleShortVersionString raw Info.plist)
+    folder=$(mktemp -d)
+    trap 'rm -rf "$folder"' EXIT
+    # Another place for tests. What comes from there has to have the same signature.
+    from=${MAGICPAD_FROM:-https://github.com/benjkr/magicpad/releases/download/v$version}
+    echo "Downloading MagicPad $version"
+    curl -fsSL -o "$folder/MagicPad.zip" "$from/MagicPad.zip" || {
+        echo "MagicPad $version can't be downloaded."
+        exit 1
+    }
+    echo "SHA-256: $(shasum -a 256 "$folder/MagicPad.zip" | cut -d ' ' -f 1)"
+    ditto -x -k "$folder/MagicPad.zip" "$folder"
+    # The updaters up to 0.8.0 wait for this word.
+    echo "Built elsewhere, now installing"
+    bash assets/install.sh "$folder/MagicPad.app" "${2:-/Applications/MagicPad.app}" "$version"
+    exit
+fi
+
 if ! xcode-select -p >/dev/null 2>&1; then
     echo "Installing Apple's command line tools. When that finishes, try again."
     xcode-select --install
@@ -17,30 +39,9 @@ fi
 
 bash build.sh
 app=build/MagicPad.app
-
-if [ "${1:-}" = --install ]; then
-    target=${2:-/Applications/MagicPad.app}
-    if [[ "$target" != *.app ]]; then
-        echo "error: $target is not the path of an app"
-        exit 1
-    fi
-    # Copy it before anything is removed, so that a failure leaves the old one alone.
-    rm -rf "$target.new"
-    cp -R "$app" "$target.new"
-fi
-
-# Replace a copy that is already running. During an update that is what started this script, and
-# without -a that copy would be left out.
 if pkill -a -x MagicPad; then
     while pgrep -a -x MagicPad >/dev/null; do sleep 0.2; done
 fi
-if [ "${1:-}" = --install ]; then
-    rm -rf "$target"
-    mv "$target.new" "$target"
-    app=$target
-    echo "Installed $app"
-fi
-
 if [ "${1:-}" = --debug ]; then
     echo "Hold right Option and slide along the top of the trackpad. Press Control-C to quit."
     exec build/MagicPad.app/Contents/MacOS/MagicPad --debug

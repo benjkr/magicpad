@@ -5,7 +5,12 @@ public enum PermissionState: Equatable {
     case missing
     /// Allowed, but only for a MagicPad that starts from now on.
     case afterRestart
+    /// Allowed, but only for some of the other apps. Since macOS 27.3, the user can choose them.
+    case someApps
     case allowed
+
+    /// Whether it can be used, even if not everywhere.
+    public var isUsable: Bool { self == .allowed || self == .someApps }
 }
 
 /// What a small sign on Switch Apps says about its windows.
@@ -21,8 +26,9 @@ public enum WindowsBadge: Equatable, Sendable {
     public var isUrgent: Bool { self == .windows }
     public var title: String { "Get More from Switch Apps" }
     /// One short line. The user wants it simple.
-    public var detail: String {
-        self == .pictures ? "Turn on Screen Recording for window previews." : "Turn on Accessibility to pick windows too."
+    public func detail(needsOverride: Bool) -> String {
+        if self == .pictures { return "Turn on Screen Recording for window previews." }
+        return needsOverride ? "Allow App Control to pick windows too." : "Turn on Accessibility to pick windows too."
     }
 }
 
@@ -44,7 +50,7 @@ public struct WindowsOffer: Equatable {
     /// Whether the panel comes up by itself after Switch Apps was used.
     public func comesUp(accessibility: PermissionState, screenRecording: PermissionState) -> Bool {
         guard mayComeUp else { return false }
-        if choice == nil || accessibility != .allowed { return true }
+        if choice == nil || !accessibility.isUsable { return true }
         // Without pictures it still works, so this is worth saying only once.
         return screenRecording != .allowed && !wasSeen
     }

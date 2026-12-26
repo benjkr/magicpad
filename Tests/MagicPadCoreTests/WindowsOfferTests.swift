@@ -46,6 +46,13 @@ final class WindowsOfferTests: XCTestCase {
         }
     }
 
+    func testSomeAppsAreEnoughToStayAwayButTheBadgeSaysSo() {
+        let offer = WindowsOffer(choice: true, wasSeen: true)
+        for state in states { XCTAssertFalse(offer.comesUp(accessibility: .someApps, screenRecording: state)) }
+        XCTAssertEqual(offer.badge(accessibility: .someApps, screenRecording: .allowed), .windows)
+        XCTAssertEqual([PermissionState.missing, .afterRestart, .someApps, .allowed].map(\.isUsable), [false, false, true, true])
+    }
+
     func testComesBackAfterARestart() {
         let now = Date(timeIntervalSince1970: 1000)
         XCTAssertTrue(WindowsOffer.comesBack(openAt: now.addingTimeInterval(-5), now: now))
