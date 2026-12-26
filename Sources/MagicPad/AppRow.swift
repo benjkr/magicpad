@@ -324,13 +324,6 @@ private final class AppRowContent: NSView {
 
     /// Where a place in the row is. 0 is the left edge of the first icon's cell.
     private func x(_ place: Double) -> CGFloat { bounds.midX + (CGFloat(place) - CGFloat(icons.count) / 2) * cell }
-
-    private func withoutAnimation(_ change: () -> Void) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        change()
-        CATransaction.commit()
-    }
 }
 
 /// What is left of a jump, on its way to 0.
