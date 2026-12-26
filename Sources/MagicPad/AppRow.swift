@@ -29,6 +29,7 @@ final class AppRow: NSObject {
         panel.alphaValue = 0
         panel.liesOverEverything()
         AppSwitcher.shared.onPicture = { [weak self] in self?.content.show($1, of: $0) }
+        AppSwitcher.shared.onWindowCount = { [weak self] in self?.countWindows() }
     }
 
     /// Draws the popup once without showing it, because the first time takes longest.
@@ -99,7 +100,11 @@ final class AppRow: NSObject {
         if panel.frame != frame { panel.setFrame(frame, display: false) }
         ids = entries.map(\.app.id)
         content.draw(entries.map { AppSwitcher.shared.icon(of: $0.app) }, names: entries.map(\.app.name))
+        countWindows()
     }
+
+    /// Apps can answer when the row is already there.
+    private func countWindows() { content.show(windowCounts: ids.map(AppSwitcher.shared.windowCount)) }
 }
 
 /// The popup's glass with the icons on it. A drop of glass is on the chosen icon, see `StickyDrop`. It leans a little
@@ -117,6 +122,8 @@ private final class AppRowContent: NSView {
     /// With room around the glass for its shadow.
     static let height: CGFloat = 296
     private static let icon: CGFloat = 58, gap: CGFloat = 8, margin: CGFloat = 6
+    /// From an icon to the middle of the dots below it. Less than 0, because icons have an empty edge.
+    private static let dotsBelow: CGFloat = -0.5
     /// Where the row starts, above the name.
     private static let bottom: CGFloat = 14 + AppRowName.height + AppRowName.gap
     /// From the row to the windows. The icon rises by almost as much.
@@ -131,6 +138,8 @@ private final class AppRowContent: NSView {
     private var names: [String: NSHostingView<AppRowName>] = [:]
     private var texts: [String] = []
     private var icons: [CALayer] = []
+    /// Below the icons, and moving along with them.
+    private var dots: [WindowDots] = []
     private var cell: CGFloat = 0
 
     /// Where the finger is. Nil when it has lifted.
@@ -187,6 +196,7 @@ private final class AppRowContent: NSView {
     private func updateColors() {
         dropGlass.isDark = isDark
         glass.isDark = isDark
+        for dots in dots { dots.isDark = isDark }
     }
 
     // MARK: A new row
@@ -198,13 +208,20 @@ private final class AppRowContent: NSView {
         cell = min(full, (bounds.width * 0.9 - 2 * Self.margin) / CGFloat(max(images.count, 1)))
         choice = Choice(index: 0, count: max(images.count, 1))
         withoutAnimation {
-            while icons.count > images.count { icons.removeLast().removeFromSuperlayer() }
+            while icons.count > images.count {
+                icons.removeLast().removeFromSuperlayer()
+                dots.removeLast()
+            }
             while icons.count < images.count {
                 let icon = CALayer()
                 icon.contentsGravity = .resizeAspect
                 icon.minificationFilter = .trilinear
                 icons.append(icon)
                 front.layer?.addSublayer(icon)
+                let dots = WindowDots()
+                dots.opacity = 0
+                icon.addSublayer(dots)
+                self.dots.append(dots)
             }
             let side = cell * Self.icon / full
             for (icon, image) in zip(icons, images) {
@@ -212,11 +229,19 @@ private final class AppRowContent: NSView {
                 icon.bounds.size = CGSize(width: side, height: side)
                 icon.opacity = 1
             }
+            for dots in dots { dots.position = CGPoint(x: side / 2, y: -Self.dotsBelow * side / Self.icon) }
             updateColors()
             draw(texts)
         }
         reset()
         step(by: 0)
+    }
+
+    /// How many windows each app has.
+    func show(windowCounts: [Int]) {
+        withoutAnimation {
+            for (dots, count) in zip(dots, windowCounts) { dots.show(count, scale: cell / (Self.icon + 2 * Self.gap)) }
+        }
     }
 
     /// Everything goes straight to its place, without windows.
