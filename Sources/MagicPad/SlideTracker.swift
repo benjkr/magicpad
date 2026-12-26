@@ -26,7 +26,10 @@ final class SlideTracker: @unchecked Sendable {
         /// A slide that can't change anything.
         case missing(ControlKind)
         case skipped(ControlKind, Skip)
-        case ended(wasTap: Bool)
+        /// The finger lifted, but the control stays open. See `ControlBoard`.
+        case lifted(wasTap: Bool)
+        /// The control closed.
+        case ended
     }
 
     /// Everything that happened since the previous report.
@@ -40,8 +43,12 @@ final class SlideTracker: @unchecked Sendable {
     /// Called on the main thread.
     var onReport: ((Report) -> Void)?
 
-    /// How long the trackpad can go without reports before a slide is given up.
+    /// How long the trackpad can go without reports before the finger counts as lifted.
     static let quietLimit = 0.5
+    /// How often to look at the key while a control is open without a finger. The trackpad reports nothing then.
+    static let keyInterval = 1.0 / 60
+    /// How long a control can stay open without a finger, in case macOS never says that the key was let go.
+    private static let openLimit = 60.0
 
     private let debug: Bool
 
@@ -96,8 +103,14 @@ final class SlideTracker: @unchecked Sendable {
     /// Whether the finger has started to slide, rather than just touching.
     var isMoving: Bool { lock.withLock { board.isMoving } }
 
-    /// Whether a finger is using a control.
+    /// Whether the latest finger is beside the control that it goes on with, so that a click isn't a press.
+    var isOutside: Bool { lock.withLock { board.isOutside } }
+
+    /// Whether a finger is using a control, or one is still open.
     var isActive: Bool { lock.withLock { board.kind != nil } }
+
+    /// What a click has done stays there until the key is let go, like after a tap.
+    func keepOpen() { lock.withLock { board.keepOpen() } }
 
     private func handle(device: UInt, touches: [Touch]) {
         let held = RightOption.isHeld
@@ -107,11 +120,20 @@ final class SlideTracker: @unchecked Sendable {
         defer { lock.unlock() }
         if let activeDevice, activeDevice != device { return }
         lastTime = ProcessInfo.processInfo.systemUptime
-        let event = board.update(touches: touches, triggerHeld: held, time: lastTime) { kind in
+        update(device: device, touches: touches, held: held)
+    }
+
+    /// Only call this with the lock.
+    private func update(device: UInt, touches: [Touch], held: Bool) {
+        let open = board.kind
+        let event = board.update(touches: touches, triggerHeld: held, time: ProcessInfo.processInfo.systemUptime) { kind in
+            if let open, open != kind { end() }
             // Before asking for the level, which takes a moment, so that the pointer stops at once.
             send { $0.events.append(.began(kind)) }
-            choices = ControlActions.choices(of: kind)
-            choices?.begin { [weak self] _ in self?.listed() }
+            if open != kind {
+                choices = ControlActions.choices(of: kind)
+                choices?.begin { [weak self] _ in self?.listed() }
+            }
             levelControl = ControlActions.level(of: kind)
             guard let control = levelControl else { return 0 }
             let level = control.begin()
@@ -144,8 +166,11 @@ final class SlideTracker: @unchecked Sendable {
             case .chosePart(let choice):
                 guard let window = choices?.go(toWindow: choice.index, at: board.reach?.choice.index ?? 0) else { break }
                 if debug { print("window: \(choice.index) \(window.title)") }
-            case .ended(let wasTap):
-                end(wasTap: wasTap)
+            case .lifted(let wasTap):
+                settle()
+                send { $0.events.append(.lifted(wasTap: wasTap)) }
+            case .ended:
+                end()
             }
         }
         reportReach()
@@ -203,34 +228,45 @@ final class SlideTracker: @unchecked Sendable {
         }
     }
 
-    /// Gives up the slide, for example because the trackpad restarts.
+    /// Closes the control, for example because the trackpad restarts.
     func cancel() { lock.withLock { giveUp() } }
 
     private func giveUp() {
-        if board.cancel() != nil { end(wasTap: false) }
+        if board.cancel() != nil { end() }
     }
 
-    /// Gives up the slide if the trackpad went quiet or disconnected. Returns how long to wait before
-    /// checking again, or nil if there is no slide any more.
-    func cancelIfQuiet() -> Double? {
+    /// Notices what the trackpad doesn't report: that the key was let go while no finger was there, and that the trackpad went quiet or
+    /// disconnected. Returns how long to wait before checking again, or nil if everything is closed.
+    func check() -> Double? {
         lock.withLock {
             guard board.kind != nil else { return nil }
-            let left = lastTime + Self.quietLimit - ProcessInfo.processInfo.systemUptime
-            if left > 0 { return left }
-            giveUp()
-            return nil
+            let quiet = ProcessInfo.processInfo.systemUptime - lastTime, held = RightOption.isHeld
+            if board.touchID != nil {
+                if quiet < Self.quietLimit { return Self.quietLimit - quiet }
+                update(device: activeDevice ?? 0, touches: [], held: held)
+            } else if !held {
+                update(device: 0, touches: [], held: false)
+            } else if quiet > Self.openLimit {
+                giveUp()
+            }
+            return board.kind == nil ? nil : Self.keyInterval
         }
     }
 
-    private func end(wasTap: Bool) {
+    /// The finger lifted, and any trackpad can have the next one.
+    private func settle() {
         activeDevice = nil
         if let level, level != lastSetLevel { levelControl?.set(level) }
         level = nil
+    }
+
+    private func end() {
+        settle()
         levelControl = nil
         choices?.end()
         choices = nil
         send {
-            $0.events.append(.ended(wasTap: wasTap))
+            $0.events.append(.ended)
             $0.slide = nil
         }
     }

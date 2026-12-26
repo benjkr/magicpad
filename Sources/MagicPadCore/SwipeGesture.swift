@@ -12,6 +12,7 @@ public struct SwipeGesture: PadGesture {
 
     /// Where a swipe has to start.
     public var area: PadArea
+    public var isOpen = false
 
     private struct Grip {
         var touch: Touch
@@ -36,16 +37,20 @@ public struct SwipeGesture: PadGesture {
         touches: [Touch], triggerHeld: Bool, time: Double, level: () -> Double
     ) -> GestureEvent? {
         guard let start = grip?.touch else {
-            let inside = touches.filter(area.contains)
-            guard triggerHeld, inside.count == 1 else { return nil }
-            grip = Grip(touch: inside[0])
+            guard let touch = newFinger(in: touches, triggerHeld: triggerHeld) else { return nil }
+            grip = Grip(touch: touch)
             return .began
         }
 
         // Once it has started, the finger may leave it.
-        guard triggerHeld, let touch = touches.first(where: { $0.id == start.id }) else {
+        guard triggerHeld else {
             grip = nil
-            return .ended(wasTap: false)
+            isOpen = false
+            return .ended
+        }
+        guard let touch = touches.first(where: { $0.id == start.id }) else {
+            grip = nil
+            return .lifted(wasTap: false)
         }
 
         // One swipe skips once, however long it is. It counts right away, without waiting for the
@@ -55,6 +60,7 @@ public struct SwipeGesture: PadGesture {
         guard skip == nil, abs(distance) >= swipeDistance, abs(distance) > abs(sideways) else { return nil }
         let skip = distance > 0 ? Skip.next : .previous
         grip?.skip = skip
+        isOpen = true
         return .skipped(skip)
     }
 }

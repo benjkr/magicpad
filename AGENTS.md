@@ -23,13 +23,13 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 |---|---|
 | `Sources/MagicPadCore` | Logic without Apple frameworks: controls, gestures, areas, versions, build progress, the report about a failed update. Has unit tests. |
 | `Sources/MagicPadCore/Control.swift` | All controls there are, with their names and texts, and which gesture each one uses |
-| `Sources/MagicPadCore/ControlBoard.swift` | Which control a finger uses, if there are several |
+| `Sources/MagicPadCore/ControlBoard.swift` | Which control a finger uses, if there are several, and which one stays open when it lifts |
 | `Sources/MagicPadCore/PadGesture.swift`, `SlideGesture.swift`, `ChooseGesture.swift`, `SwipeGesture.swift`, `PressGesture.swift` | The gestures. Controls share them. `ChooseGesture` goes through a row of things, like apps. |
 | `Sources/MagicPad/ControlActions.swift` | What each control changes on the Mac. The files it uses do the work, like `DisplayBrightness.swift` or `SystemActions.swift`. |
 | `Sources/MagicPad/LevelControl.swift` | What all sliders have in common: changing a level in the background |
 | `Sources/MagicPad/SlideTracker.swift` | Feeds fingers to `ControlBoard` and changes levels on the trackpad's thread, and reports to the main thread what to show |
 | `Sources/MagicPad/AppDelegate.swift` | Starts everything, the menu, shows what `SlideTracker` reports |
-| `Sources/MagicPad/AppSwitcher.swift`, `AppRow.swift` | Switch Apps: which apps there are and bringing them to the front, on the trackpad's thread and queues, and the popup with their icons. The popup is there as soon as a finger touches, before it moves: it draws its icons then, and from there on only layers move. The row never moves or turns around, which the user really disliked: the app where the user is stands on the left, and to the left of it the finger goes round to the last one. All icons stay in front of the glass around the chosen one: one that changed sides would flash. A new size of Apple's glass takes milliseconds, so every name below the row has its own piece of it, drawn when the finger comes down. |
+| `Sources/MagicPad/AppSwitcher.swift`, `AppRow.swift` | Switch Apps: which apps there are and bringing them to the front, on the trackpad's thread and queues, and the popup with their icons. The popup is there as soon as a finger touches, before it moves: it draws its icons then, and from there on only layers move. The row never moves or turns around, which the user really disliked: the app where the user is stands on the left, and to the left of it the finger goes round to the last one. A finger that lifts without having chosen anything takes the row away again, also while the key is held. All icons stay in front of the glass around the chosen one: one that changed sides would flash. A new size of Apple's glass takes milliseconds, so every name below the row has its own piece of it, drawn when the finger comes down. |
 | `Sources/MagicPad/AppWindows.swift`, `WindowPictures.swift`, `WindowCard.swift` | The windows of an app in Switch Apps: asking for them and raising one, through Accessibility, pictures of them, through Screen Recording, and how they look in the popup. Off until the user turns it on. A picture takes about 40 ms on the test Mac, so those for the first three apps and the last one are taken when the finger comes down. |
 | `Sources/MagicPad/PermissionGuide.swift`, `Permissions.swift`, `Sources/MagicPadCore/WindowsOffer.swift` | The panel that offers these windows and helps to allow what they need, what it asks macOS and opens in System Settings, and when it comes up by itself. It asks macOS once a second what is allowed, but only while it is open. |
 | `Sources/MagicPad/PermissionBadge.swift` | The badge on Switch Apps in the Controls window while something isn't allowed, and what a click on it opens: a drop of glass that is pulled out of the badge and stays attached to it, with one short line of text and a button that leads to that panel. The user chose this out of three designs, because before that, nothing showed where the bubble came from. Orange if windows need it, gray after Not Now or if only pictures are missing. |
@@ -63,6 +63,9 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 - A new control needs a case in `ControlKind` (its raw value is saved, so never change it), a symbol in `ControlSymbols.swift`, a line in
   `ControlActions.swift`, and room in the arsenal, whose height is fixed in `WindowLayout`. Under a button there is room for two short lines. A new gesture needs a type like `SwipeGesture`, a case in `GestureKind`,
   and what the compiler then asks for: something that lights up and something in `ControlFace.swift`.
+- A lifted finger isn't the end: a control that did something stays open until the key is let go (`isOpen` in `PadGesture`), and the next finger goes on
+  with it. `GestureEvent.lifted` is the finger, `ended` is the key. What should only happen once, like choosing from a list, belongs to the end. The trackpad reports nothing
+  without a finger, so `SlideTracker.check()` looks at the key meanwhile.
 - The arsenal is drawn twice, in the window and in the full screen that grows out of it. So it has no state of its own, only what is in `TrackpadModel`.
 - Show a panel that belongs in every space with `showInEverySpace()`. `.canJoinAllSpaces` alone isn't enough: on the user's Mac it left out
   apps that were in full screen before MagicPad started. The test Mac doesn't do that, so `spaces.py` can't catch it there unless that option is taken out.
@@ -126,6 +129,8 @@ ignores, so they exist only on that PC. Run them from that folder in Git Bash. T
    name (`win` is). `winrig.py` starts it so that macOS sees it as an app of its own. An app started through ssh counts as ssh.
    `bash turn.sh python permtest.py <name> offer` checks the panel for their permissions (parts, under a minute each: `offer`, `menu`, `settings`, `restart`, `full` for an app in full screen). It pretends what macOS allows:
    `defaults write local.magicpad.<name> pretend "accessibility screenRecording:restart"`, or `none`, only in dev builds. In `settings`, the buttons and System Settings are real. That resets the permissions of the copy, so don't use `win`. `bash turn.sh python badgetest.py <name>` checks the badge in the same way.
+   While the key is held, what a control opened stays there. So in a script, let go of the key between two things that have nothing to do with each other.
+   `python nowsmd.py python staytest.py <name>` checks that itself (parts: `levels`, `apps`).
    `switchperf.py build <project folder> <name>`, then `switchperf.py run <name> <other name>`, measures how long it takes, also compared with an older copy.
 4. **Test updating**, if that changed: `PROJECT=<project folder> bash updpack.sh`, then `python upd.py same`, `bad` and `good`. This uses local files. `good` takes
    about 10 seconds. Run `updpack.sh` again after `good`, because that replaces the test copy.
@@ -165,9 +170,11 @@ python sim.py sheet ../build/sim/<name>-volume.mp4 3.5 4.2  # every frame betwee
 - Use `--fps 30` while trying things out: it saves about a quarter to a third of the time. Use 60, the default, for the final check and for every video the user gets.
   Mistakes are often only one frame long, and 30 leaves out every second one.
 - `--slow 8` is slow motion without another build, `--look light`, `--height 480` for a smaller video, `--out <folder>`.
-- `touch` rests a finger on Switch Apps, lifts it, and slides from there both ways.
+- `touch` rests a finger on Switch Apps, lifts it, and slides from there both ways, with the key let go in between.
 - `windows` goes up to the windows of an app in Switch Apps and down again. The glass there is best checked with `--slow 4` and `sheet`.
 - `permissions` goes from the first use of Switch Apps through the panel for its permissions to the windows. In other scenes, everything is allowed. `badge` shows the badge in the Controls window and the drop with its text that is pulled out of it.
+- `rest` shows the popup when a finger only touches a slider, and taps on it.
+- `stay` shows what stays when the finger lifts, on a screen with a notch: sliding on, swipes, Switch Apps, and letting go of the key.
 - A scene is a text file in `sim/scenes` with steps like `open`, `move tile:brightness .4`, `press`, `touch .2 .9` and `slide .7 .9 .8`. `python sim.py help` lists them.
   To show a single view, or a design that isn't in the app yet, write a scene in Swift, like `sim/scenes/example.swift`.
 - `sim/scenes/popups.swift` shows the popup with and without a notch: `python sim.py build popups scenes/popups.swift`, then

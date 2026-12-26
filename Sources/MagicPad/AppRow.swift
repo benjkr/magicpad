@@ -15,8 +15,10 @@ final class AppRow: NSObject {
     /// What the row was drawn for, starting with the app where the user was.
     private var ids: [pid_t] = []
     private var isShown = false
-    /// Whether a finger is there, and whether it has moved.
-    private var isHeld = false, hasMoved = false
+    /// When the finger lifted, or nil while it is there.
+    private var restingSince: Double?
+    /// Whether a finger has moved since the row came up, and whether the row is on its way out.
+    private var hasMoved = false, isClosing = false
 
     override init() {
         panel = GlassPanel(
@@ -45,7 +47,8 @@ final class AppRow: NSObject {
     func show(_ entries: [AppSwitcher.Entry], _ reach: Reach, _ list: AppSwitcher.Windows?, _ part: Reach?) {
         guard entries.indices.contains(reach.choice.index) else { return }
         NSObject.cancelPreviousPerformRequests(withTarget: self)
-        isHeld = true
+        restingSince = nil
+        if isClosing || !isShown { (hasMoved, isClosing) = (false, false) }
         if !reach.isAtRest || part != nil { hasMoved = true }
         // Another slide can start while the popup is still there. In a new row, the glass starts where it belongs.
         let isNew = !entries.elementsEqual(ids) { $0.app.id == $1 }
@@ -59,14 +62,22 @@ final class AppRow: NSObject {
         fade(to: 1, for: hasMoved ? 0 : 0.1)
     }
 
-    /// Lingers for a moment and fades out. If the finger only rested, there is no choice to show any more.
-    func hide() {
-        guard isHeld else { return }
-        NSObject.cancelPreviousPerformRequests(withTarget: self)
+    /// The finger lifted, but the row stays until `hide()`.
+    func letGo() {
+        guard restingSince == nil else { return }
+        restingSince = CACurrentMediaTime()
         content.letGo()
-        if hasMoved { perform(#selector(fadeOut), with: nil, afterDelay: 0.45) } else { fadeOut() }
-        isHeld = false
-        hasMoved = false
+    }
+
+    /// Fades out, once it has been there for a moment after the finger lifted. If the finger only rested, there is no choice to
+    /// show any more, so that doesn't take a moment.
+    func hide() {
+        letGo()
+        NSObject.cancelPreviousPerformRequests(withTarget: self)
+        guard isShown, let restingSince else { return close() }
+        isClosing = true
+        guard hasMoved else { return fadeOut() }
+        perform(#selector(fadeOut), with: nil, afterDelay: max(0, restingSince + 0.45 - CACurrentMediaTime()))
     }
 
     @objc private func fadeOut() {

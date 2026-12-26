@@ -24,14 +24,15 @@ final class SeveralFingersTests: XCTestCase {
     }
 
     private func finger(_ x: Double, _ y: Double, id: Int32 = 1) -> Touch { Touch(id: id, x: x, y: y) }
-    private func isTap(_ event: ControlBoard.Event?) -> Bool { event?.gesture == .ended(wasTap: true) }
+    private func isTap(_ event: ControlBoard.Event?) -> Bool { event?.gesture == .lifted(wasTap: true) }
 
     func testChangedControlsDoNotAffectAFingerThatIsOnOne() {
         frame(finger(0.3, 0.9))
         frame(finger(0.4, 0.9))
         board.controls = []
         XCTAssertEqual(frame(finger(0.5, 0.9))?.kind, .volume)
-        XCTAssertEqual(frame(), .init(.volume, .ended(wasTap: false)))
+        XCTAssertEqual(frame(), .init(.volume, .lifted(wasTap: false)))
+        XCTAssertEqual(frame(held: false), .init(.volume, .ended))
         XCTAssertNil(frame(finger(0.5, 0.9)))
     }
 
@@ -66,7 +67,9 @@ final class SeveralFingersTests: XCTestCase {
         frame(finger(0.4, 0.2), after: 2)
         XCTAssertEqual(frame(finger(0.4, 0.2), finger(0.5, 0.9, id: 2)), .init(.volume, .began))
         XCTAssertTrue(isTap(frame(finger(0.4, 0.2))))
-        frame(finger(0.4, 0.2))
+        XCTAssertNil(frame(finger(0.4, 0.2)))
+        XCTAssertEqual(frame(finger(0.4, 0.2), held: false), .init(.volume, .ended))
+        XCTAssertEqual(frame(finger(0.4, 0.2)), .init(.darkMode, .began))
         XCTAssertFalse(isTap(frame()), "pressed after resting for two seconds")
     }
 

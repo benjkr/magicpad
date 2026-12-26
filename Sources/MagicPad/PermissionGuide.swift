@@ -96,9 +96,9 @@ final class PermissionGuide {
         if model.state(of: permission) == .missing { perform(.allow(permission)) }
     }
 
-    /// Call this when a finger that used Switch Apps has lifted. The panel comes up a moment later, unless something is
+    /// Call this when Switch Apps has closed. The panel comes up a moment later, unless something is
     /// going on then. In that case it comes after the next one.
-    func fingerLifted(isBusy: @escaping @MainActor () -> Bool) {
+    func switchAppsClosed(isBusy: @escaping @MainActor () -> Bool) {
         guard offer.mayComeUp, !isOpen else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.pause) { [weak self] in
             MainActor.assumeIsolated {

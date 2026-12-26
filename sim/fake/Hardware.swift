@@ -90,7 +90,10 @@ enum MediaControl {
         let isPlaying = Fake.isPlaying
         DispatchQueue.main.async { MainActor.assumeIsolated { completion(isPlaying) } }
     }
-    static func skip(_ skip: Skip) { Fake.elapsed = 0 }
+    static func skip(_ skip: Skip) {
+        Fake.elapsed = 0
+        NowPlaying.shared.number.map { NowPlaying.shared.number = max(0, $0 + (skip == .next ? 1 : -1)) }
+    }
     static func position() -> PlaybackState.Position? {
         .init(elapsed: Fake.elapsed, duration: Fake.duration, rate: Fake.isPlaying ? 1 : 0)
     }

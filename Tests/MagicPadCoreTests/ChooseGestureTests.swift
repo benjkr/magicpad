@@ -15,6 +15,9 @@ final class ChooseGestureTests: XCTestCase {
         gesture.update(touches: touches, triggerHeld: held, time: 0) { count }
     }
 
+    /// The next finger starts from the beginning.
+    private func letGoOfTheKey() { frame([], held: false) }
+
     /// Moves a finger from one place to the next in tiny steps, and says what it chose and where.
     private func slide(_ stops: Double..., isUpright: Bool = false) -> [(index: Int, at: Double)] {
         var chosen: [(index: Int, at: Double)] = []
@@ -37,7 +40,7 @@ final class ChooseGestureTests: XCTestCase {
     func testGoesThroughAllOfThemAndBack() {
         XCTAssertEqual(slide(0.05, 0.95, 0.05).map(\.index), Array(1...9) + (0...8).reversed())
         XCTAssertEqual(gesture.choice, Choice(index: 0, count: 10))
-        XCTAssertEqual(frame([]), .ended(wasTap: false))
+        XCTAssertEqual(frame([], held: false), .ended)
         XCTAssertNil(gesture.choice)
     }
 
@@ -110,7 +113,7 @@ final class ChooseGestureTests: XCTestCase {
     func testCatchesUpWhenItIsKnownLaterHowManyThereAre() {
         slide(0.3, 0.52)
         let expected = gesture.choice
-        frame([])
+        letGoOfTheKey()
         count = 0
         XCTAssertTrue(slide(0.3, 0.52).isEmpty)
         XCTAssertNil(gesture.choice)
@@ -144,7 +147,7 @@ final class ChooseGestureTests: XCTestCase {
     func testOneWayGoesToTheOneBeforeAndTheOtherToTheLast() {
         XCTAssertEqual(slide(0.5, 0.55).map(\.index), [1])
         XCTAssertEqual(gesture.choice, Choice(index: 1, count: 10))
-        frame([])
+        letGoOfTheKey()
         XCTAssertEqual(slide(0.5, 0.45).map(\.index), [9])
         XCTAssertEqual(gesture.choice, Choice(index: 9, count: 10))
     }
@@ -154,7 +157,7 @@ final class ChooseGestureTests: XCTestCase {
         for start in [0.06, 0.3, 0.9] {
             let chosen = slide(start, start + 0.04, start, start + 0.04, start)
             XCTAssertEqual(chosen.map(\.index), [1, 0, 1, 0], "\(start)")
-            frame([])
+            letGoOfTheKey()
         }
     }
 
@@ -176,9 +179,9 @@ final class ChooseGestureTests: XCTestCase {
 
     func testAllOfThemFitWhereThereIsLessRoom() {
         XCTAssertEqual(slide(0.5, 0.95).map(\.index), Array(1...9))
-        frame([])
+        letGoOfTheKey()
         XCTAssertEqual(slide(0.5, 0.05).map(\.index), (1...9).reversed())
-        frame([])
+        letGoOfTheKey()
         // But never so close together that they are hard to hit.
         XCTAssertLessThan(slide(0.9, 0.95).count, 3)
     }
@@ -190,7 +193,7 @@ final class ChooseGestureTests: XCTestCase {
         XCTAssertNil(frame([Touch(id: 1, x: 0.52, y: 0.6)]))
         XCTAssertFalse(gesture.canBeInterrupted)
         XCTAssertEqual(gesture.progress, .choose(nil))
-        XCTAssertEqual(frame([]), .ended(wasTap: false))
+        XCTAssertEqual(frame([]), .lifted(wasTap: false))
     }
 
     func testTellsWhereAFingerRestsUntilItMoves() {
@@ -202,7 +205,7 @@ final class ChooseGestureTests: XCTestCase {
         slide(0.3, 0.33)
         XCTAssertNil(gesture.rest(count: 5))
         XCTAssertEqual(gesture.reach?.isAtRest, false)
-        frame([])
+        letGoOfTheKey()
         XCTAssertNil(gesture.rest(count: 5))
         // It is the same everywhere.
         frame([Touch(id: 1, x: 0.9, y: 0.6)])
@@ -225,7 +228,7 @@ final class ChooseGestureTests: XCTestCase {
     func testAnUprightOneGoesUpAndDown() {
         gesture.area = PadArea(left: 0.4, right: 0.6, bottom: 0.1, top: 0.9)
         XCTAssertEqual(slide(0.1, 0.9, 0.1, isUpright: true).map(\.index), Array(1...9) + (0...8).reversed())
-        frame([])
+        letGoOfTheKey()
         XCTAssertEqual(slide(0.5, 0.4, isUpright: true).map(\.index).first, 9)
     }
 
@@ -236,7 +239,7 @@ final class ChooseGestureTests: XCTestCase {
 
     func testReleasingTheKeyEndsIt() {
         _ = slide(0.3, 0.5)
-        XCTAssertEqual(frame([Touch(id: 1, x: 0.5, y: 0.6)], held: false), .ended(wasTap: false))
+        XCTAssertEqual(frame([Touch(id: 1, x: 0.5, y: 0.6)], held: false), .ended)
         XCTAssertNil(frame([Touch(id: 1, x: 0.5, y: 0.2)]))
     }
 
@@ -244,13 +247,13 @@ final class ChooseGestureTests: XCTestCase {
         gesture.area = PadArea(left: 0.3, right: 0.7, bottom: 0.5, top: 0.75)
         let chosen = slide(0.3, 0.7)
         XCTAssertEqual(chosen.map(\.index), Array(1...9))
-        frame([])
+        letGoOfTheKey()
         XCTAssertEqual(slide(0.7, 0.3).map(\.index), (1...9).reversed())
-        frame([])
+        letGoOfTheKey()
         // With fewer, the steps don't get longer than on a control across the whole trackpad.
         count = 3
         XCTAssertLessThan(slide(0.3, 0.7).last?.at ?? 1, 0.5)
-        frame([])
+        letGoOfTheKey()
         // From its end, they are as short as from its middle, and there is no jump to the last one.
         count = 5
         let steps = slide(0.68, 0.95).map(\.at)
@@ -261,7 +264,7 @@ final class ChooseGestureTests: XCTestCase {
     func testAShortControlTakesAShorterWayThanALongOne() {
         count = 6
         let long = slide(0.35, 0.95).last?.at ?? 0
-        frame([])
+        letGoOfTheKey()
         gesture.area = PadArea(left: 0.3, right: 0.6, bottom: 0.5, top: 0.75)
         let short = slide(0.35, 0.95).last?.at ?? 1
         XCTAssertLessThan(short, 0.6)
@@ -353,7 +356,7 @@ final class ChooseGestureTests: XCTestCase {
             XCTAssertEqual(go(from: (0.3, 0.6), to: (0.3, 0.8)), [.began])
             XCTAssertNil(gesture.partReach)
             XCTAssertEqual(go(from: (0.3, 0.8), to: (0.36, 0.7)), [.chose(Choice(index: 1, count: 5))])
-            frame([])
+            letGoOfTheKey()
         }
     }
 
@@ -391,7 +394,7 @@ final class ChooseGestureTests: XCTestCase {
                 if start > 0.3 { XCTAssertEqual(gesture.partReach?.choice.index, 0, "\(start) \(first)") }
                 go(from: (0.02, 0.7), to: (0.98, 0.7))
                 XCTAssertEqual(gesture.partReach?.choice.index, 6, "\(start) \(first)")
-                frame([])
+                letGoOfTheKey()
             }
         }
     }
@@ -401,7 +404,7 @@ final class ChooseGestureTests: XCTestCase {
         gesture.area = PadArea(left: 0.1, right: 0.3, bottom: 0.1, top: 0.9)
         gesture.parts = Parts(count: 3, first: 0)
         XCTAssertEqual(go(from: (0.2, 0.4), to: (0.26, 0.4)).last, .chosePart(Choice(index: 0, count: 3)))
-        frame([])
+        letGoOfTheKey()
         gesture.area = PadArea(left: 0.8, right: 1, bottom: 0.1, top: 0.9)
         XCTAssertEqual(go(from: (0.9, 0.4), to: (0.84, 0.4)).last, .chosePart(Choice(index: 0, count: 3)))
     }

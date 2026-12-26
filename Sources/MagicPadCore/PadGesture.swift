@@ -14,27 +14,45 @@ public struct Touch: Equatable, Sendable {
 /// A way to use a control with a finger. Controls share these: the volume and the brightness are both a
 /// `SlideGesture`. A new one needs a type like that and a case in `GestureKind`.
 public protocol PadGesture: Sendable {
-    /// The finger that uses the control.
+    /// Where it has to start.
+    var area: PadArea { get }
+    /// The finger that uses the control. Nil also while it stays open without one.
     var touchID: Int32? { get }
+    /// Whether it stays when the finger lifts, because it has done or shown something. Then the next finger goes on from
+    /// there, wherever it comes down.
+    var isOpen: Bool { get set }
     var progress: GestureProgress { get }
     /// Whether a finger on another control may take over now.
     var canBeInterrupted: Bool { get }
 
     /// Feed every trackpad frame through here. `time` is in seconds, and `level` is only read when a
     /// finger takes hold. For a row of things it is how many there are.
+    ///
+    /// Without `triggerHeld` it is over, also if no finger is there. What should only happen then, like choosing from a list,
+    /// has its own event for that. Otherwise this may return nil, and the board says `ended`.
     mutating func update(touches: [Touch], triggerHeld: Bool, time: Double, level: () -> Double) -> GestureEvent?
 }
 
+extension PadGesture {
+    /// The finger that takes hold now, if it is the only one.
+    func newFinger(in touches: [Touch], triggerHeld: Bool) -> Touch? {
+        let inside = isOpen ? touches : touches.filter(area.contains)
+        return triggerHeld && inside.count == 1 ? inside[0] : nil
+    }
+}
+
 public enum GestureEvent: Equatable, Sendable {
-    /// A finger took hold of the control. Nothing has changed yet.
+    /// A finger took hold of the control, for the first time or once more. Nothing has changed yet.
     case began
     case changed(Double)
     case skipped(Skip)
     case chose(Choice)
     /// One of the parts of what is chosen, like a window of an app.
     case chosePart(Choice)
-    /// `wasTap` is true when the finger touched briefly without moving.
-    case ended(wasTap: Bool)
+    /// The finger lifted, but the control stays open for the next one. `wasTap` is true when it touched briefly without moving.
+    case lifted(wasTap: Bool)
+    /// The key was let go, or the finger lifted without having done anything.
+    case ended
 }
 
 /// What a gesture has done so far.

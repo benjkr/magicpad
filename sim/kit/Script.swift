@@ -21,7 +21,7 @@ final class Script {
         lines = text.split(whereSeparator: \.isNewline).map { line in
             line.prefix { $0 != "#" }.split(separator: " ").map(String.init)
         }.filter { !$0.isEmpty }
-        var controls = Control.save(Control.standard)
+        var controls = Control.save(Control.standard), notch: [Double]?
         while let line = lines.first {
             let numbers = line.dropFirst().compactMap(Double.init)
             switch line[0] {
@@ -36,9 +36,12 @@ final class Script {
                 controls[line[1]] = numbers
             case "empty": controls = ["none": []]
             case "undecided": (WindowsOffer.saved, Permission.states) = (WindowsOffer(choice: nil, wasSeen: false), [:])
+            case "notch":
+                notch = numbers
+                sim.drawNotch(CGSize(width: numbers[0], height: numbers[1]))
             default:
                 // Not saved, so that simulations at the same time don't get in each other's way.
-                UserDefaults.standard.setVolatileDomain(["controls": controls], forName: UserDefaults.argumentDomain)
+                UserDefaults.standard.setVolatileDomain(["controls": controls].merging(notch.map { ["notch": $0] } ?? [:]) { $1 }, forName: UserDefaults.argumentDomain)
                 delegate.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
                 sim.eachFrame { [self] in step($0) }
                 return
@@ -93,7 +96,7 @@ final class Script {
         case "slow": sim.slow = numbers[0]
         case "still": sim.still(line[1])
         case "allow": Permission(rawValue: line[1]).map { Permission.states[$0] = line.count > 2 ? .afterRestart : .allowed }
-        case "trackpad": picture = line[1] == "on" ? PadPicture(sim, areas: UserDefaults.standard.dictionary(forKey: "controls") ?? [:]) : nil
+        case "trackpad": picture = line[1] == "on" ? PadPicture(sim, areas: UserDefaults.standard.dictionary(forKey: "controls") ?? [:], scale: numbers.first ?? 1) : nil
         case "look": sim.setLook(isDark: line[1] == "dark")
         default: fatalError("unknown step: \(line.joined(separator: " "))")
         }
@@ -127,10 +130,11 @@ func print(_ items: Any...) {
 /// A small trackpad in the corner that shows what the finger does.
 @MainActor
 private final class PadPicture {
-    private let dot = CALayer(), key = CATextLayer(), pad = CALayer()
-    private let size = CGSize(width: 330, height: 206)
+    private let dot = CALayer(), ring = CALayer(), key = CATextLayer(), pad = CALayer()
+    private let size: CGSize
 
-    init(_ sim: Sim, areas: [String: Any]) {
+    init(_ sim: Sim, areas: [String: Any], scale: Double) {
+        size = CGSize(width: 330 * scale, height: 206 * scale)
         simAtOnce {
             pad.frame = CGRect(x: sim.region.maxX - size.width - 24, y: Sim.screen.height - sim.region.maxY + 24, width: size.width, height: size.height)
             pad.backgroundColor = NSColor(white: 0.1, alpha: 0.92).cgColor
@@ -147,17 +151,22 @@ private final class PadPicture {
                 box.cornerRadius = 12
                 pad.addSublayer(box)
             }
+            // Where the finger lifted.
+            ring.bounds.size = CGSize(width: 34, height: 34)
+            ring.cornerRadius = 17
+            ring.borderColor = NSColor(white: 1, alpha: 0.35).cgColor
+            ring.borderWidth = 1.5
+            pad.addSublayer(ring)
             dot.bounds.size = CGSize(width: 34, height: 34)
             dot.cornerRadius = 17
             dot.backgroundColor = NSColor(red: 0.3, green: 0.6, blue: 1, alpha: 0.75).cgColor
             dot.borderColor = .white
             dot.borderWidth = 1.5
             pad.addSublayer(dot)
-            key.string = "right ⌥ held"
-            key.fontSize = 13
-            key.font = NSFont.systemFont(ofSize: 13, weight: .medium)
+            key.fontSize = 13 * scale
+            key.font = NSFont.systemFont(ofSize: 13 * scale, weight: .medium)
             key.contentsScale = 2
-            key.frame = CGRect(x: 14, y: 8, width: 140, height: 18)
+            key.frame = CGRect(x: 14, y: 8, width: 140 * scale, height: 18 * scale)
             pad.addSublayer(key)
             sim.stage.addSublayer(pad)
         }
@@ -167,7 +176,10 @@ private final class PadPicture {
         simAtOnce {
             dot.isHidden = finger == nil
             if let finger { dot.position = CGPoint(x: finger.x * size.width, y: finger.y * size.height) }
-            key.isHidden = !isHeld
+            ring.position = dot.position
+            ring.isHidden = finger != nil || !isHeld || dot.position == .zero
+            key.string = isHeld ? "right ⌥ held" : "right ⌥"
+            key.opacity = isHeld ? 1 : 0.4
         }
     }
 

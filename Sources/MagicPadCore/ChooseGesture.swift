@@ -55,6 +55,9 @@ public struct Parts: Equatable, Sendable {
 /// If the one that is chosen has several parts, the finger can go up to them, and goes through those until it comes
 /// down again. They stay in their order, so there it matters which way it goes. On an upright control, up is
 /// to the side of the trackpad with more room.
+///
+/// When the finger lifts, all of this stays as it is. The next one goes on from there with steps of the same length, like
+/// scrolling, wherever it comes down.
 public struct ChooseGesture: PadGesture {
     /// How far it is from one to the next, as a part of the trackpad's width. It gets shorter when there
     /// isn't enough room for all of them in the control on that side of the finger.
@@ -79,9 +82,11 @@ public struct ChooseGesture: PadGesture {
     public var area: PadArea
     /// Those of the one that is chosen now. Keep this up to date before each `update`.
     public var parts = Parts.none
+    public var isOpen = false
 
     private struct Grip {
-        var touchID: Int32
+        /// Nil after it has lifted.
+        var touchID: Int32?
         var start: Double
         var count: Int
         /// Where the finger was last, how high, and the height it goes up or down from.
@@ -129,15 +134,15 @@ public struct ChooseGesture: PadGesture {
         }
     }
 
-    /// Nil until the finger moves.
-    public var reach: Reach? { grip?.reach }
+    /// Nil until the finger moves, and after it has lifted.
+    public var reach: Reach? { touchID == nil ? nil : grip?.reach }
     /// Where a finger is that hasn't moved yet, if there are this many: in the middle of the first one.
     public func rest(count: Int) -> Reach? {
-        guard grip?.isMoving == false, count > 0 else { return nil }
+        guard touchID != nil, grip?.isMoving == false, count > 0 else { return nil }
         return Reach(choice: Choice(index: 0, count: count), position: 0.5)
     }
     /// Where it is among the parts, or nil if it isn't up there.
-    public var partReach: Reach? { grip?.partRow?.reach }
+    public var partReach: Reach? { touchID == nil ? nil : grip?.partRow?.reach }
 
     public var progress: GestureProgress { .choose(choice) }
     public var canBeInterrupted: Bool { !(grip?.isMoving ?? false) }
@@ -147,19 +152,24 @@ public struct ChooseGesture: PadGesture {
     public mutating func update(
         touches: [Touch], triggerHeld: Bool, time: Double, level: () -> Double
     ) -> GestureEvent? {
-        guard var current = grip else {
-            let inside = touches.filter(area.contains)
-            guard triggerHeld, inside.count == 1 else { return nil }
-            let position = area.axis.position(of: inside[0])
-            grip = Grip(
-                touchID: inside[0].id, start: position, count: Int(level()), last: position,
-                lastHeight: height(of: inside[0]), height: height(of: inside[0]))
+        guard triggerHeld else {
+            defer { (grip, isOpen) = (nil, false) }
+            return grip == nil ? nil : .ended
+        }
+        guard var current = grip, current.touchID != nil else {
+            guard let touch = newFinger(in: touches, triggerHeld: triggerHeld) else { return nil }
+            let position = area.axis.position(of: touch), height = height(of: touch)
+            var new = grip ?? Grip(start: position, count: Int(level()), last: position, lastHeight: height, height: height)
+            new.touchID = touch.id
+            goOn(&new, at: position, height)
+            grip = new
             return .began
         }
         // The finger may leave it, up to the edge of the trackpad.
-        guard triggerHeld, let touch = touches.first(where: { $0.id == current.touchID }) else {
-            grip = nil
-            return .ended(wasTap: false)
+        guard let touch = touches.first(where: { $0.id == current.touchID }) else {
+            letGo(&current)
+            grip = isOpen ? current : nil
+            return .lifted(wasTap: false)
         }
         defer { grip = current }
 
@@ -172,6 +182,7 @@ public struct ChooseGesture: PadGesture {
         if var parts = current.partRow {
             current.height = max(current.height, height)
             let fall = current.height - height
+            if max(abs(position - current.start), fall) >= Tap.deadZone { current.isMoving = true }
             guard fall < Self.descent else {
                 current.partRow = nil
                 current.height = height
@@ -191,6 +202,7 @@ public struct ChooseGesture: PadGesture {
         let canClimb = parts.count > 1
         if abs(position - current.start) >= Tap.deadZone || canClimb && rise >= min(Tap.deadZone, climb) { current.isMoving = true }
         guard current.isMoving else { return nil }
+        isOpen = true
         if current.count == 0 { current.count = Int(level()) }
         guard current.count > 0 else { return nil }
         if canClimb {
@@ -272,6 +284,37 @@ public struct ChooseGesture: PadGesture {
         return min(max(length / max(count, 0.5), Self.narrowestStep), Self.widestStep)
     }
 
+    // MARK: From one finger to the next
+
+    /// What is chosen stays, and the finger doesn't pull at it any more.
+    private func letGo(_ grip: inout Grip) {
+        grip.touchID = nil
+        grip.isMoving = false
+        func rest(_ reach: Reach) -> Reach { Reach(choice: reach.choice, position: Double(reach.choice.index) + 0.5) }
+        grip.reach = grip.reach.map(rest)
+        if let reach = grip.partRow?.reach { grip.partRow?.reach = rest(reach) }
+    }
+
+    /// Another finger holds the same place, among the parts too.
+    private func goOn(_ grip: inout Grip, at position: Double, _ height: Double) {
+        grip.start = position
+        grip.last = position
+        grip.lastHeight = height
+        grip.height = height
+        // At the first one, it can go either way again.
+        grip.row = grip.row.flatMap { $0.index == 0 ? nil : hold($0, at: position, count: grip.count) }
+        if let parts = grip.partRow { grip.partRow?.origin = position - (Double(parts.index) + 0.5) * parts.step }
+    }
+
+    /// Moves the row so that the finger is on what is chosen there.
+    private func hold(_ row: Row, at position: Double, count: Int) -> Row {
+        let last = count - 1
+        let place = row.index == 0 ? 1 - row.depth : row.index == last ? Double(last) + row.depth : Double(row.index) + 0.5
+        var row = row
+        row.origin = position - place * row.step
+        return row
+    }
+
     // MARK: Up to the parts and down again
 
     /// How high a finger is, in the same measure as its position. See `ChooseGesture`.
@@ -320,8 +363,6 @@ public struct ChooseGesture: PadGesture {
             step(from: position, isBackwards: isBackwards, count: Double(last - row.index)),
             step(from: position, isBackwards: !isBackwards, count: Double(row.index)))
         row.step = isBackwards ? -length : length
-        let place = row.index == 0 ? 1 - row.depth : row.index == last ? Double(last) + row.depth : Double(row.index) + 0.5
-        row.origin = position - place * row.step
-        grip.row = row
+        grip.row = hold(row, at: position, count: grip.count)
     }
 }

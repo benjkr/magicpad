@@ -12,12 +12,18 @@ wait .8
 still rest
 lift
 wait .7
+option up
+wait .2
+option down
 touch .4 .45
 wait .5
 slide .55 .45 .4
 wait .4
 lift
-wait 1
+wait .3
+option up
+wait .8
+option down
 touch .5 .45
 wait .5
 slide .46 .45 .15
@@ -27,7 +33,10 @@ slide .28 .45 .6
 wait .4
 still left
 lift
-wait 1
+wait .3
+option up
+wait .8
+option down
 touch .4 .45
 slide .62 .45 .5
 wait .2
