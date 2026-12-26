@@ -34,6 +34,7 @@ final class AppSwitcher: @unchecked Sendable {
     var count: Int { entries.count }
     var showsWindows = true
     @MainActor var onPicture: ((UInt32, CGImage) -> Void)?
+    @MainActor var onWindowCount: (() -> Void)?
 
     @MainActor
     func start() {
@@ -65,6 +66,7 @@ final class AppSwitcher: @unchecked Sendable {
         return list.all[window]
     }
     func windows(at index: Int) -> Windows? { entries.indices.contains(index) ? windows[entries[index].app.id] : nil }
+    func windowCount(of app: pid_t) -> Int { windows[app]?.all.count ?? 1 }
     func picture(of window: UInt32) -> CGImage? { pictures[window] }
     func takePictures(at index: Int) {}
     func end() {
