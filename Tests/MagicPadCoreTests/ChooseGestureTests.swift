@@ -197,4 +197,187 @@ final class ChooseGestureTests: XCTestCase {
         XCTAssertEqual(frame([Touch(id: 1, x: 0.5, y: 0.6)], held: false), .ended(wasTap: false))
         XCTAssertNil(frame([Touch(id: 1, x: 0.5, y: 0.2)]))
     }
+
+    func testAShortControlHasRoomForAllOfThem() {
+        gesture.area = PadArea(left: 0.3, right: 0.7, bottom: 0.5, top: 0.75)
+        let chosen = slide(0.3, 0.7)
+        XCTAssertEqual(chosen.map(\.index), Array(1...9))
+        frame([])
+        XCTAssertEqual(slide(0.7, 0.3).map(\.index), Array(1...9))
+        frame([])
+        // With fewer, the steps don't get longer than on a control across the whole trackpad.
+        count = 3
+        XCTAssertLessThan(slide(0.3, 0.7).last?.at ?? 1, 0.5)
+        frame([])
+        // From its end, they are as short as from its middle, and there is no jump to the last one.
+        count = 5
+        let steps = slide(0.68, 0.95).map(\.at)
+        XCTAssertEqual(steps.count, 4)
+        XCTAssertEqual(steps[2] - steps[1], 0.2 / 4.3, accuracy: 0.003)
+    }
+
+    func testAShortControlTakesAShorterWayThanALongOne() {
+        count = 6
+        let long = slide(0.35, 0.95).last?.at ?? 0
+        frame([])
+        gesture.area = PadArea(left: 0.3, right: 0.6, bottom: 0.5, top: 0.75)
+        let short = slide(0.35, 0.95).last?.at ?? 1
+        XCTAssertLessThan(short, 0.6)
+        XCTAssertGreaterThan(long, 0.7)
+    }
+
+    // MARK: Parts
+
+    /// Moves in a straight line in small steps, and returns what happened.
+    @discardableResult
+    private func go(from start: (Double, Double), to end: (Double, Double)) -> [GestureEvent] {
+        (0...60).compactMap {
+            let share = Double($0) / 60
+            return frame([Touch(id: 1, x: start.0 + (end.0 - start.0) * share, y: start.1 + (end.1 - start.1) * share)])
+        }
+    }
+
+    func testGoesUpToThePartsAndDownAgain() {
+        count = 5
+        gesture.parts = Parts(count: 3, first: 1)
+        XCTAssertEqual(go(from: (0.3, 0.6), to: (0.36, 0.6)), [.began, .chose(Choice(index: 1, count: 5))])
+        XCTAssertNil(gesture.partReach)
+        XCTAssertEqual(go(from: (0.36, 0.6), to: (0.36, 0.68)), [.chosePart(Choice(index: 1, count: 3))])
+        XCTAssertEqual(gesture.partReach?.choice, Choice(index: 1, count: 3))
+        XCTAssertEqual(gesture.partReach?.position ?? .nan, 1.5, accuracy: 0.0001)
+        // What it came from doesn't change up there.
+        XCTAssertEqual(go(from: (0.36, 0.68), to: (0.5, 0.68)), [.chosePart(Choice(index: 2, count: 3))])
+        XCTAssertEqual(go(from: (0.5, 0.68), to: (0.2, 0.68)).last, .chosePart(Choice(index: 0, count: 3)))
+        XCTAssertEqual(gesture.choice?.index, 1)
+        XCTAssertEqual(gesture.reach?.position, 1.5)
+        // Down again, it goes on with the row from there.
+        XCTAssertEqual(go(from: (0.2, 0.68), to: (0.2, 0.6)), [])
+        XCTAssertNil(gesture.partReach)
+        gesture.parts = .none
+        XCTAssertEqual(go(from: (0.2, 0.6), to: (0.3, 0.6)).first, .chose(Choice(index: 2, count: 5)))
+    }
+
+    func testTellsHowFarItIsOnTheWayUpAndDown() {
+        count = 5
+        gesture.parts = Parts(count: 3, first: 1)
+        _ = go(from: (0.3, 0.6), to: (0.36, 0.6))
+        XCTAssertEqual(gesture.reach?.climb ?? .nan, 0, accuracy: 0.0001)
+        _ = go(from: (0.36, 0.6), to: (0.36, 0.62))
+        XCTAssertNil(gesture.partReach)
+        XCTAssertEqual(gesture.reach?.climb ?? .nan, 0.02 / PadAxis.proportion / 0.035, accuracy: 0.01)
+        _ = go(from: (0.36, 0.62), to: (0.36, 0.68))
+        XCTAssertEqual(gesture.reach?.climb, 0)
+        XCTAssertEqual(gesture.partReach?.climb ?? .nan, 0, accuracy: 0.0001)
+        _ = go(from: (0.36, 0.68), to: (0.36, 0.666))
+        XCTAssertEqual(gesture.partReach?.climb ?? .nan, 0.014 / PadAxis.proportion / 0.028, accuracy: 0.01)
+        // Without windows, there is nothing to go up to.
+        gesture.parts = .none
+        _ = go(from: (0.36, 0.666), to: (0.36, 0.6))
+        _ = go(from: (0.36, 0.6), to: (0.36, 0.63))
+        XCTAssertEqual(gesture.reach?.climb, 0)
+    }
+
+    func testGoesStraightUpFromTheFirstOne() {
+        count = 5
+        gesture.parts = Parts(count: 2, first: 0)
+        XCTAssertEqual(go(from: (0.3, 0.6), to: (0.3, 0.7)), [.began, .chosePart(Choice(index: 0, count: 2))])
+        XCTAssertEqual(gesture.reach?.choice, Choice(index: 0, count: 5))
+        XCTAssertFalse(gesture.canBeInterrupted)
+        // And down again, where either way is still free.
+        XCTAssertEqual(go(from: (0.3, 0.7), to: (0.3, 0.6)), [])
+        XCTAssertEqual(go(from: (0.3, 0.6), to: (0.25, 0.6)), [.chose(Choice(index: 1, count: 5, isReversed: true))])
+    }
+
+    func testGoesStraightUpWhenItIsKnownLaterHowManyThereAre() {
+        count = 0
+        frame([Touch(id: 1, x: 0.3, y: 0.6)])
+        count = 5
+        gesture.parts = Parts(count: 2, first: 1)
+        XCTAssertEqual(go(from: (0.3, 0.6), to: (0.3, 0.7)), [.chosePart(Choice(index: 1, count: 2))])
+        XCTAssertEqual(gesture.reach?.choice, Choice(index: 0, count: 5))
+    }
+
+    func testTheOnlyAppCanHaveSeveralWindows() {
+        count = 1
+        gesture.parts = Parts(count: 2, first: 0)
+        XCTAssertEqual(go(from: (0.3, 0.6), to: (0.3, 0.7)), [.began, .chosePart(Choice(index: 0, count: 2))])
+        XCTAssertEqual(go(from: (0.3, 0.7), to: (0.4, 0.7)), [.chosePart(Choice(index: 1, count: 2))])
+    }
+
+    func testWithoutPartsItDoesNotMatterHowHighTheFingerIs() {
+        count = 5
+        for parts in [Parts.none, Parts(count: 1, first: 0)] {
+            gesture.parts = parts
+            XCTAssertEqual(go(from: (0.3, 0.6), to: (0.3, 0.8)), [.began])
+            XCTAssertNil(gesture.partReach)
+            XCTAssertEqual(go(from: (0.3, 0.8), to: (0.36, 0.7)), [.chose(Choice(index: 1, count: 5))])
+            frame([])
+        }
+    }
+
+    func testASlantedSlideStaysInTheRow() {
+        gesture.parts = Parts(count: 4, first: 0)
+        // About 17 degrees up, all the way across the trackpad.
+        let events = go(from: (0.1, 0.5), to: (0.9, 0.88))
+        XCTAssertNil(gesture.partReach)
+        XCTAssertFalse(events.contains { if case .chosePart = $0 { return true } else { return false } })
+        XCTAssertEqual(gesture.choice?.index, 9)
+    }
+
+    func testASlantedWayUpKeepsTheAppBelow() {
+        gesture.parts = Parts(count: 4, first: 0)
+        go(from: (0.3, 0.6), to: (0.4, 0.6))
+        let index = gesture.choice?.index
+        go(from: (0.4, 0.6), to: (0.425, 0.7))
+        XCTAssertNotNil(gesture.partReach)
+        XCTAssertEqual(gesture.choice?.index, index)
+    }
+
+    func testThePartsAreReachedNearTheTopOfTheTrackpad() {
+        gesture.area = .standardVolume
+        gesture.parts = Parts(count: 3, first: 0)
+        XCTAssertEqual(go(from: (0.3, 0.9), to: (0.3, 0.95)), [.began, .chosePart(Choice(index: 0, count: 3))])
+    }
+
+    func testAllPartsAreInReachFromAnywhere() {
+        for start in [0.06, 0.5, 0.94] {
+            for first in [0, 3, 6] {
+                gesture.parts = Parts(count: 7, first: first)
+                go(from: (start, 0.6), to: (start, 0.7))
+                XCTAssertEqual(gesture.partReach?.choice.index, first)
+                go(from: (start, 0.7), to: (0.02, 0.7))
+                if start > 0.3 { XCTAssertEqual(gesture.partReach?.choice.index, 0, "\(start) \(first)") }
+                go(from: (0.02, 0.7), to: (0.98, 0.7))
+                XCTAssertEqual(gesture.partReach?.choice.index, 6, "\(start) \(first)")
+                frame([])
+            }
+        }
+    }
+
+    func testOnAnUprightOneThePartsAreToTheSide() {
+        count = 5
+        gesture.area = PadArea(left: 0.1, right: 0.3, bottom: 0.1, top: 0.9)
+        gesture.parts = Parts(count: 3, first: 0)
+        XCTAssertEqual(go(from: (0.2, 0.4), to: (0.26, 0.4)).last, .chosePart(Choice(index: 0, count: 3)))
+        frame([])
+        gesture.area = PadArea(left: 0.8, right: 1, bottom: 0.1, top: 0.9)
+        XCTAssertEqual(go(from: (0.9, 0.4), to: (0.84, 0.4)).last, .chosePart(Choice(index: 0, count: 3)))
+    }
+
+    func testABoardAsksForThePartsOfWhatIsChosen() {
+        var board = ControlBoard([Control(.apps, area: .standardSongs)])
+        var asked: [Int] = []
+        func frame(_ x: Double, _ y: Double) -> GestureEvent? {
+            board.update(touches: [Touch(id: 1, x: x, y: y)], triggerHeld: true, time: 0) { _ in 0 } count: { 3 } parts: {
+                asked.append($0)
+                return $0 == 1 ? Parts(count: 2, first: 1) : .none
+            }?.gesture
+        }
+        XCTAssertEqual(frame(0.3, 0.6), .began)
+        XCTAssertEqual(frame(0.35, 0.6), .chose(Choice(index: 1, count: 3)))
+        XCTAssertEqual(frame(0.35, 0.67), .chosePart(Choice(index: 1, count: 2)))
+        XCTAssertEqual(asked, [0, 1])
+        XCTAssertEqual(board.partReach?.choice, Choice(index: 1, count: 2))
+        XCTAssertEqual(board.reach?.choice, Choice(index: 1, count: 3))
+    }
 }

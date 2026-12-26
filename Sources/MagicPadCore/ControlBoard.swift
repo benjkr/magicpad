@@ -32,15 +32,19 @@ public struct ControlBoard {
     public var progress: GestureProgress? { active?.gesture.progress }
     /// Only for controls that go through a row of things.
     public var reach: Reach? { (active?.gesture as? ChooseGesture)?.reach }
+    /// The same among the parts of what is chosen, if the finger went up to them.
+    public var partReach: Reach? { (active?.gesture as? ChooseGesture)?.partReach }
 
     /// Whether a finger slides, rather than just touching.
     public var isMoving: Bool { active.map { !$0.gesture.canBeInterrupted } ?? false }
 
     /// Feed every trackpad frame through here. `time` is in seconds. `begin` is called right when a finger
     /// takes hold of a control, and returns its level, if it has one. `count` says how many things there are to
-    /// choose from, or 0 while that isn't known yet. Then it is asked again.
+    /// choose from, or 0 while that isn't known yet. Then it is asked again. `parts` says what the one with this
+    /// number consists of.
     public mutating func update(
-        touches: [Touch], triggerHeld: Bool, time: Double, begin: (ControlKind) -> Double, count: () -> Int = { 0 }
+        touches: [Touch], triggerHeld: Bool, time: Double, begin: (ControlKind) -> Double, count: () -> Int = { 0 },
+        parts: (Int) -> Parts = { _ in .none }
     ) -> Event? {
         let start = touchID.flatMap { downSince[$0] } ?? time
         downSince = Dictionary(touches.map { ($0.id, downSince[$0.id] ?? time) }, uniquingKeysWith: { $1 })
@@ -58,6 +62,10 @@ public struct ControlBoard {
             _ = gesture.update(touches: touches, triggerHeld: triggerHeld, time: time) { level }
             active = (control, gesture)
             return Event(kind, .began)
+        }
+        if var choosing = gesture as? ChooseGesture {
+            choosing.parts = parts(choosing.choice?.index ?? 0)
+            gesture = choosing
         }
         var event = gesture.update(touches: touches, triggerHeld: triggerHeld, time: time) { Double(count()) }
         active = gesture.touchID == nil ? nil : (control, gesture)
