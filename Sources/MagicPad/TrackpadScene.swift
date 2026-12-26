@@ -11,11 +11,11 @@ enum WindowLayout {
     /// The middle of the tabs, which are 30 points high.
     static let tabs = CGPoint(x: 476, y: 26)
     /// The trackpad is as large as fits in here, in the middle.
-    static let pad = CGRect(x: 24, y: 108, width: 560, height: 350)
+    static let pad = CGRect(x: 76, y: 226, width: 456, height: 285)
     /// The middle of the text, which is up to 480 points wide and 63 high.
-    static let label = CGPoint(x: 304, y: 505)
+    static let label = CGPoint(x: 304, y: 554)
     /// The middle of the Try and Reset buttons, which are 28 points high.
-    static let buttons = CGPoint(x: 304, y: 555)
+    static let buttons = CGPoint(x: 304, y: 602)
     static let arsenal = CGRect(x: 608, y: 52, width: 328, height: 566)
 }
 
@@ -41,6 +41,8 @@ struct SceneLayout {
 
     var smallPadCenter: CGPoint { CGPoint(x: WindowLayout.pad.midX, y: WindowLayout.pad.midY) }
     var arsenalCenter: CGPoint { CGPoint(x: WindowLayout.arsenal.midX, y: WindowLayout.arsenal.midY) }
+
+    var keyboardCenter: CGPoint { CGPoint(x: KeyboardBackdrop.frame.midX, y: KeyboardBackdrop.frame.midY) }
 
     /// How much larger than in the window the text is in full screen.
     static let labelScale: CGFloat = 1.2
@@ -89,6 +91,8 @@ private struct ControlsPage: View {
     var body: some View {
         let layout = SceneLayout(model: model)
         ZStack(alignment: .topLeading) {
+            KeyboardBackdrop(model: model)
+                .position(x: KeyboardBackdrop.frame.midX, y: KeyboardBackdrop.frame.midY)
             Arsenal(model: model)
                 .position(layout.arsenalCenter)
             GuidanceText(model: model)
@@ -161,6 +165,14 @@ extension Stage {
             big.scaleX = layout.screen.width / layout.window.width
             big.scaleY = layout.screen.height / layout.window.height
             return (layout.windowCenter, Placement(layout.windowCenter), big)
+        }
+        add(At(model) { ($0.inWindow($0.keyboardCenter), KeyboardBackdrop(model: model)) }, fade: .quick) {
+            let layout = layout()
+            let center = layout.inWindow(layout.keyboardCenter)
+            let end = CGPoint(
+                x: layout.bigPadCenter.x + (layout.keyboardCenter.x - layout.smallPadCenter.x) * layout.scale,
+                y: layout.bigPadCenter.y + (layout.keyboardCenter.y - layout.smallPadCenter.y) * layout.scale)
+            return (center, Placement(center), Placement(end, scale: layout.scale, opacity: 0))
         }
         add(At(model) { ($0.inWindow($0.arsenalCenter), Arsenal(model: model)) }, fade: .quick) {
             let layout = layout()
