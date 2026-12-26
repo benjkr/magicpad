@@ -167,7 +167,7 @@ final class AppSwitcher: @unchecked Sendable {
             if let new { completion(new) }
             readWindows(of: lock.withLock { touch == touches ? row.map(\.app) : [] })
             // Those that the finger most likely goes to. A picture can take longer than the finger.
-            for index in 0..<3 { takePictures(at: index) }
+            for index in [0, 1, lock.withLock { row.count - 1 }, 2] { takePictures(at: index) }
         }
     }
 
@@ -447,11 +447,16 @@ final class AppSwitcher: @unchecked Sendable {
         return places
     }
 
-    /// Normal and floating windows, but no menus, popups and the like. The front one comes first, if it is only about
+    /// Normal and floating windows, but no menus, popups and the like. MagicPad's own panels are no place to go to either:
+    /// they have no title. The front one comes first, if it is only about
     /// those on the screen.
     private static func list(_ options: CGWindowListOption) -> [[CFString: Any]] {
         let all = CGWindowListCopyWindowInfo([options, .excludeDesktopElements], kCGNullWindowID)
-        return (all as? [[CFString: Any]] ?? []).filter { (0...8).contains($0[kCGWindowLayer] as? Int ?? -1) }
+        let own = getpid()
+        return (all as? [[CFString: Any]] ?? []).filter {
+            guard (0...8).contains($0[kCGWindowLayer] as? Int ?? -1) else { return false }
+            return $0[kCGWindowOwnerPID] as? pid_t != own || ($0[kCGWindowName] as? String)?.isEmpty == false
+        }
     }
 
     /// Which app was used when isn't known at first. But the windows of the last one are in front.

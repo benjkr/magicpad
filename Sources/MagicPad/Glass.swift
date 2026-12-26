@@ -87,3 +87,22 @@ struct GlassRim<S: InsettableShape>: View {
             .allowsHitTesting(false)
     }
 }
+
+/// Apple's own buttons turn gray or faint while another app is the active one, which is the usual
+/// case for a menu bar app.
+struct BubbleButton: ButtonStyle {
+    var isProminent = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .fontWeight(.medium)
+            .foregroundStyle(isProminent ? Color.white : Color.primary)
+            .padding(.horizontal, 14)
+            .frame(height: 28)
+            .background(isProminent ? Color.blue : Color.primary.opacity(0.14), in: Capsule())
+            .overlay(GlassRim(shape: Capsule()))
+            .brightness(configuration.isPressed ? -0.15 : 0)
+            .contentShape(Capsule())
+            .fixedSize()
+    }
+}

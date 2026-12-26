@@ -5,7 +5,7 @@ import MagicPadCore
 /// The single windows of other apps.
 ///
 /// macOS only tells their titles, and only brings one of them to the front, if the user allows MagicPad to use
-/// Accessibility. This is the only thing that needs a permission, and it is off until it is turned on in the menu.
+/// Accessibility. This is the only thing that needs a permission, and it is off until the user turns it on. `PermissionGuide` asks.
 /// The app itself has to answer, so never call this on the main thread or on the trackpad's.
 enum AppWindows {
     struct Window: Equatable, @unchecked Sendable {
@@ -20,12 +20,6 @@ enum AppWindows {
     private static let patience: Float = 0.25
 
     static var isAllowed: Bool { AXIsProcessTrusted() }
-
-    /// Opens macOS's question, unless it is already allowed.
-    static func askForPermission() {
-        // The constant for this isn't safe to use from every thread, says the compiler. This is what is in it.
-        _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
-    }
 
     /// Those in the space where the user is and minimized ones, always in the same order: the oldest one first. `front` is
     /// the one that comes to the front with the app. Nil if the app doesn't answer.

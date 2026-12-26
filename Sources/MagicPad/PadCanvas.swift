@@ -131,6 +131,8 @@ final class CanvasView: NSView {
     private var isDragging = false
     /// The control whose switch is pressed, and where.
     private var turning: (item: ControlItem, start: CGPoint)?
+    /// The same for the one whose badge is pressed.
+    private var asking: (item: ControlItem, start: CGPoint)?
 
     init(model: TrackpadModel) {
         self.model = model
@@ -184,9 +186,31 @@ final class CanvasView: NSView {
         return TurnButton.contains(point, on: item.look.value.frame(in: size, scale: 1)) ? item : nil
     }
 
+    /// Where the badge of Switch Apps is, if there is one.
+    private var badge: (item: ControlItem, frame: CGRect)? {
+        guard model.badge.value != nil,
+            let item = model.items.first(where: { $0.kind == .apps && $0.isPlaced && $0.look.value.tile == nil })
+        else { return nil }
+        return (item, PermissionBadge.frame(on: item.look.value.frame(in: size, scale: 1)))
+    }
+
+    private func badge(at point: CGPoint) -> ControlItem? {
+        // A little larger than it looks, because it is small.
+        badge.flatMap { $0.frame.insetBy(dx: -3, dy: -3).contains(point) ? $0.item : nil }
+    }
+
+    private func clickBadge() {
+        guard let frame = badge?.frame, let window else { return }
+        let place = convert(frame.offsetBy(dx: PadCanvas.margin, dy: PadCanvas.margin), to: nil)
+        model.onBadge?(window.convertToScreen(place))
+    }
+
     override func mouseDown(with event: NSEvent) {
         let start = onTrackpad(event.locationInWindow)
-        if let item = turnButton(at: start) {
+        if let item = badge(at: start) {
+            asking = (item, start)
+            model.badgePhase.set(.pressed)
+        } else if let item = turnButton(at: start) {
             turning = (item, start)
             model.turnButton.set(.pressed)
         } else if let (item, edges) = target(at: start) {
@@ -208,6 +232,11 @@ final class CanvasView: NSView {
             model.turnButton.set(.idle)
             take(item, [.right, .top], at: start)
         }
+        if let (item, start) = asking, hypot(point.x - start.x, point.y - start.y) > 3 {
+            asking = nil
+            model.badgePhase.set(.idle)
+            take(item, target(at: start)?.edges ?? .all, at: start)
+        }
         if isDragging { model.mover.move(to: point) }
     }
 
@@ -215,6 +244,9 @@ final class CanvasView: NSView {
         if let (item, _) = turning {
             turning = nil
             model.mover.turn(item)
+        } else if asking != nil {
+            asking = nil
+            clickBadge()
         } else if isDragging {
             isDragging = false
             model.mover.letGo()
@@ -241,11 +273,19 @@ final class CanvasView: NSView {
         NSCursor.arrow.set()
         model.pointed.set(nil)
         model.turnButton.set(.idle)
+        model.badgePhase.set(.idle)
     }
 
     /// Shows what a press on this point in the window would take hold of.
     func showCursor(at point: NSPoint) {
-        guard !isDragging, turning == nil else { return }
+        guard !isDragging, turning == nil, asking == nil else { return }
+        if let item = badge(at: onTrackpad(point)) {
+            NSCursor.arrow.set()
+            model.turnButton.set(.idle)
+            model.pointed.set(item.kind)
+            return model.badgePhase.set(.pointed)
+        }
+        model.badgePhase.set(.idle)
         if turnButton(at: onTrackpad(point)) != nil {
             NSCursor.arrow.set()
             return model.turnButton.set(.pointed)

@@ -91,7 +91,7 @@ public enum ControlKind: String, CaseIterable, Sendable {
         case .nightShift: return "\(more) is warmer. Press once to turn it on or off."
         case .position: return "\(more) is later in the song or video. Press once to play or pause."
         case .songs: return "\(more) for the next song, \(less) for the previous one."
-        case .apps: return "Either way goes to the app you used last, and then to older ones."
+        case .apps: return "\(more) goes to the app you used last, \(less) to the oldest one."
         case .soundOutput: return "\(more) for the next speakers or headphones, \(less) for the previous ones."
         case .playPause: return "Plays or pauses whatever is playing."
         case .mute: return "Turns the sound off or back on."

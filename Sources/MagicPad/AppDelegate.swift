@@ -4,7 +4,6 @@ import MagicPadCore
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static let jumpKey = "jumpsToFinger"
-    private static let windowsKey = "showsWindows"
     private static let controlsKey = "controls"
     /// What versions with only a volume area and a song area saved.
     private static let areaKeys = (volume: "volumeArea", songs: "songArea")
@@ -12,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let debug = CommandLine.arguments.contains("--debug")
     private let overlay = Overlay()
     private let appRow = AppRow()
+    private lazy var guide = PermissionGuide()
     private var controlsWindow: ControlsWindow?
     private lazy var tracker = SlideTracker(debug: debug)
     private let pointer = PointerLock()
@@ -38,7 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         tracker.jumpsToFinger = UserDefaults.standard.bool(forKey: Self.jumpKey)
-        AppSwitcher.shared.showsWindows = UserDefaults.standard.bool(forKey: Self.windowsKey)
+        _ = guide
         tracker.controls = savedControls
         ControlActions.prepare(Set(tracker.controls.map(\.kind)))
         buildMenu()
@@ -68,6 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         pointer.release()
+        guide.remember()
     }
 
     // MARK: Sliding
@@ -97,8 +98,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 overlay.show(.skip(skip))
             case .skipped(let kind, let skip):
                 ControlActions.swipe(kind, skip) { [weak self] in self?.show($0) }
-            case .listed(let entries):
-                appRow.prepare(entries)
             case .reached(let entries, let reach, let windows, let part):
                 appRow.show(entries, reach, windows, part)
             case .lifted(let wasTap):
@@ -114,6 +113,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 overlay.hide()
                 appRow.hide()
                 controlsWindow?.slideEnded()
+                if touched == .apps {
+                    guide.switchAppsClosed { [weak self] in self.map { $0.tracker.isActive || $0.pointer.staysFrozen } ?? true }
+                }
             }
         }
         pointer.hold()
@@ -201,7 +203,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             UserDefaults.standard.set(Control.save(controls), forKey: Self.controlsKey)
             ControlActions.prepare(Set(controls.map(\.kind)))
         }
-        return ControlsWindow(model: model)
+        return ControlsWindow(model: model, guide: guide)
     }
 
     // MARK: Trackpad changes
@@ -266,7 +268,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         jumpItem.state = tracker.jumpsToFinger ? .on : .off
         windowsItem.isHidden = !tracker.controls.contains { $0.kind == .apps }
         // A dash while it is turned on, but not allowed in macOS.
-        windowsItem.state = !AppSwitcher.shared.showsWindows ? .off : AppWindows.isAllowed ? .on : .mixed
+        windowsItem.state = !AppSwitcher.shared.showsWindows ? .off : Permission.accessibility.state == .allowed ? .on : .mixed
         updateItem.title = updater?.menuTitle ?? ""
     }
 
@@ -288,22 +290,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func checkForUpdates() { updater?.check() }
 
-    /// If it is on but not allowed, this asks once more.
-    @objc private func toggleWindows() {
-        let isOn = windowsItem.state != .on
-        AppSwitcher.shared.showsWindows = isOn
-        UserDefaults.standard.set(isOn, forKey: Self.windowsKey)
-        guard isOn else { return }
-        AppWindows.askForPermission()
-        askForPictures(tries: 180)
-    }
-
-    /// One question after the other: this one follows as soon as the first one is allowed.
-    private func askForPictures(tries: Int) {
-        guard AppSwitcher.shared.showsWindows, tries > 0 else { return }
-        if AppWindows.isAllowed { return WindowPictures.askForPermission() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.askForPictures(tries: tries - 1) }
-    }
+    /// If it is on but not allowed, this opens the panel for that again.
+    @objc private func toggleWindows() { guide.choose(windowsItem.state != .on) }
 
     @objc private func toggleJump() {
         tracker.jumpsToFinger.toggle()

@@ -67,16 +67,18 @@ STEPS = """Settings, before the first step:
   level <kind> <0-1>             paused                            nothing is playing
   notch <width> <height>         a screen with a notch, like 190 32
   apps <name> ...                for Switch Apps, with _ for a space
+  undecided                      nobody has asked about windows in Switch Apps yet, and macOS allows nothing
 Steps, one after another:
   wait <seconds>                 open                              the Controls window
   option down|up                 the right Option key
   touch <x> <y>                  slide <x> <y> [seconds]           lift            the finger, 0 to 1 from the bottom left
   pointer on|off                 whether it can be seen
-  move <place> [seconds]         press    release    click         the pointer; places: 100,200  pad:.5,.9  tile:darkMode  try  reset
+  move <place> [seconds]         press    release    click         the pointer; places: 100,200  pad:.5,.9  tile:darkMode  try  reset  guide:340,130  bubble:250,110
   esc                            look dark|light
   trackpad on|off [size]         a small picture of the trackpad with the finger and the key, in the corner; size 1 without a number
   slow <times>                   from here on; slow 1 is normal again
   still <name>                   a picture in full size
+  allow accessibility|screenRecording [restart]    in macOS, or only once MagicPad restarts
 # starts a comment."""
 
 # Only copies files that are different, so that the compiler skips the others.

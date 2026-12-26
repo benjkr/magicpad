@@ -93,7 +93,7 @@ private struct ChoiceGlow: View {
                 let track = SliderTrack(
                     isAcross: isAcross, length: length, side: isAcross ? space.size.height : space.size.width, scale: scale)
                 let light = track.light(of: choice.count)
-                let place = length / 2 + track.place(ofPart: choice.place, of: choice.count)
+                let place = length / 2 + track.place(ofPart: choice.index, of: choice.count)
                 Rectangle().fill(model.fillColor(colorScheme))
                     .frame(width: isAcross ? light : space.size.width, height: isAcross ? space.size.height : light)
                     .position(x: isAcross ? place : space.size.width / 2, y: isAcross ? space.size.height / 2 : space.size.height - place)

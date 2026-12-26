@@ -37,6 +37,8 @@ public struct ControlBoard {
     public var progress: GestureProgress? { active?.gesture.progress }
     /// Only for controls that go through a row of things.
     public var reach: Reach? { (active?.gesture as? ChooseGesture)?.reach }
+    /// Where a finger rests that can go through this many things, until it moves.
+    public func rest(count: Int) -> Reach? { (active?.gesture as? ChooseGesture)?.rest(count: count) }
     /// The same among the parts of what is chosen, if the finger went up to them.
     public var partReach: Reach? { (active?.gesture as? ChooseGesture)?.partReach }
 

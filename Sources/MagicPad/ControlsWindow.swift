@@ -18,12 +18,16 @@ final class ControlsWindow {
     private let fingers: NSWindow
     private let stages = [Stage(), Stage()]
     private let model: TrackpadModel
+    /// Shows what macOS doesn't allow yet, and helps to change that.
+    private let guide: PermissionGuide
+    private let bubble = PermissionBubble()
     private var shownDevice: UInt?
     private var escMonitor: Any?
     private static let escKey: UInt16 = 53
 
-    init(model: TrackpadModel) {
+    init(model: TrackpadModel, guide: PermissionGuide) {
         self.model = model
+        self.guide = guide
         let frame = NSRect(origin: .zero, size: WindowLayout.window)
         window = GlassWindow(
             contentRect: frame, styleMask: [.titled, .closable, .fullSizeContentView],
@@ -55,6 +59,11 @@ final class ControlsWindow {
         Self.cover(fingers, with: stages[1])
 
         model.onPractice = { [weak self] in self?.startPracticing() }
+        model.onBadge = { [weak self] in self?.explainBadge(at: $0) }
+        guide.onChange = { [weak self] in self?.permissionsChanged() }
+        permissionsChanged()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(closeBubble), name: NSWindow.willCloseNotification, object: window)
         // Never leave the pointer hidden once the user is somewhere else.
         NotificationCenter.default.addObserver(
             self, selector: #selector(stopPracticing),
@@ -101,11 +110,31 @@ final class ControlsWindow {
         nextUpdate?.cancel()
         guard window.isVisible else { return }
         model.items.forEach { $0.updateLevel() }
+        guide.refresh()
         let next = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.updateLevels() } }
         nextUpdate = next
         DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: next)
     }
     private var nextUpdate: DispatchWorkItem?
+
+    // MARK: Permissions
+
+    private func permissionsChanged() {
+        if model.badge.value != guide.badge { bubble.close() }
+        model.badge.set(guide.badge)
+        let level = guide.isInSettings ? NSWindow.Level.normal : .floating
+        if window.level != level { window.level = level }
+    }
+
+    /// Says what the badge at this place on the screen means. A second click on it closes that again.
+    private func explainBadge(at place: NSRect) {
+        guard let badge = model.badge.value else { return }
+        if bubble.isOpen { return bubble.close() }
+        guide.wasExplained()
+        bubble.show(badge, at: place, over: window, phase: model.badgePhase) { [weak self] in self?.guide.allowMissing() }
+    }
+
+    @objc private func closeBubble() { bubble.close() }
 
     // MARK: Practicing
 
@@ -120,6 +149,7 @@ final class ControlsWindow {
         guard !model.isPracticing, let screen = window.screen else { return }
         NSApp.activate(ignoringOtherApps: true)
         updatePosition()
+        bubble.close()
         model.isPracticing = true
         onPractice?(true)
         NSCursor.hide()
@@ -274,6 +304,11 @@ final class TrackpadModel: ObservableObject {
     let pointed = Live<ControlKind?>(nil)
     /// The switch on that control.
     let turnButton = Live(TurnButton.Phase.idle)
+    /// What is missing for the windows in Switch Apps, which its control shows.
+    let badge = Live<WindowsBadge?>(nil)
+    let badgePhase = Live(TurnButton.Phase.idle)
+    /// Called with its place on the screen after a click on it.
+    var onBadge: ((NSRect) -> Void)?
     private(set) lazy var mover = ControlMover(model: self)
     /// Called when a control was moved, resized, added or removed.
     var onChange: (([Control]) -> Void)?
@@ -391,6 +426,9 @@ final class TrackpadModel: ObservableObject {
             case .adding(let kind, _), .moving(let kind, _): return (kind.title, "Let go where you want it.")
             case .noRoom(let kind): return ("No Room for \(kind.title)", "Remove a control or make one smaller first.")
             case nil: break
+            }
+            if badgePhase.value != .idle, let badge = badge.value {
+                return (badge.title, "Click to see how.")
             }
             if let kind = pointed.value {
                 let axis = axis(of: kind)

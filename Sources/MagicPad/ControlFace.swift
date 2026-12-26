@@ -110,7 +110,7 @@ struct ControlFace: View {
     /// A slider in as many parts as there are things to choose from. At rest it stands in the middle, because it goes both ways.
     private var parts: some View {
         let track = SliderTrack(isAcross: isAcross, length: length, side: side, scale: scale)
-        let count = choice?.count ?? 5, current = choice?.place ?? count / 2, part = length / CGFloat(count)
+        let count = choice?.count ?? 5, current = choice?.index ?? count / 2, part = length / CGFloat(count)
         let place = track.place(ofPart: current, of: count)
         let shape = RoundedRectangle(cornerRadius: track.knob * 0.27, style: .continuous)
         return ZStack {
