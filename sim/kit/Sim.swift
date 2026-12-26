@@ -99,6 +99,17 @@ final class Sim {
     func still(_ name: String) { stills.append(output.deletingPathExtension().appendingPathExtension("\(name).png")) }
     func finish() { isDone = true }
 
+    /// The camera is in front of everything. The app has to be told about it too, see `NotchBody.swift`.
+    func drawNotch(_ size: CGSize) {
+        let cutout = CALayer()
+        cutout.frame = CGRect(x: (Self.screen.width - size.width) / 2, y: Self.screen.height - size.height, width: size.width, height: size.height)
+        cutout.backgroundColor = .black
+        cutout.cornerRadius = 9
+        cutout.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        cutout.zPosition = 8_000
+        stage.addSublayer(cutout)
+    }
+
     // MARK: Pointer and keys
 
     /// From the top left of the screen.

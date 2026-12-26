@@ -7,6 +7,7 @@ public struct SlideGesture: PadGesture {
     /// false: the level moves by as much as the finger does, starting from the current level.
     /// true: the level jumps to the finger, one end 0% and the other end 100%.
     public var jumpsToFinger: Bool
+    public var isOpen = false
 
     /// The shortest way through the full range, as a part of the trackpad's width. On a low control that was turned
     /// upright, the finger goes on past its end, or else a tiny movement would change a lot.
@@ -17,6 +18,8 @@ public struct SlideGesture: PadGesture {
         var last: Double
         var level: Double
         var startTime: Double
+        /// Not for a finger that goes on from outside: there is no level where it is.
+        var jumps: Bool
         var isMoving = false
     }
     private var grip: Grip?
@@ -41,35 +44,41 @@ public struct SlideGesture: PadGesture {
         touches: [Touch], triggerHeld: Bool, time: Double, level: () -> Double
     ) -> GestureEvent? {
         guard var current = grip else {
-            let inside = touches.filter(area.contains)
-            guard triggerHeld, inside.count == 1 else { return nil }
+            guard let touch = newFinger(in: touches, triggerHeld: triggerHeld) else { return nil }
             grip = Grip(
-                touchID: inside[0].id, last: axis.position(of: inside[0]), level: level(), startTime: time)
+                touchID: touch.id, last: axis.position(of: touch), level: level(), startTime: time,
+                jumps: jumpsToFinger && area.contains(touch))
             return .began
         }
 
         // Once held, the finger may drift out of it, like dragging a slider with a mouse.
-        guard triggerHeld, let touch = touches.first(where: { $0.id == current.touchID }) else {
+        guard triggerHeld else {
+            grip = nil
+            isOpen = false
+            return .ended
+        }
+        guard let touch = touches.first(where: { $0.id == current.touchID }) else {
             grip = nil
             let isBrief = time - current.startTime <= Tap.limit
-            return .ended(wasTap: triggerHeld && isBrief && !current.isMoving)
+            return .lifted(wasTap: isBrief && !current.isMoving)
         }
 
         let previousLevel = current.level
         let position = axis.position(of: touch)
         if !current.isMoving {
             // When jumping, resting on a spot also counts, once it is too long to be a tap.
-            let hasRested = jumpsToFinger && time - current.startTime > Tap.limit
+            let hasRested = current.jumps && time - current.startTime > Tap.limit
             let distance = position - current.last
             guard abs(distance) >= Tap.deadZone || hasRested else { return nil }
             current.isMoving = true
+            isOpen = true
             // What goes beyond the dead zone counts right away, so the level starts without a delay
             // and without a jump.
             current.last += min(max(distance, -Tap.deadZone), Tap.deadZone)
         }
         let range = axis.usable(of: area)
         let length = range.upperBound - range.lowerBound
-        let target = jumpsToFinger
+        let target = current.jumps
             ? (position - range.lowerBound) / length
             : current.level + (position - current.last) / max(length, Self.shortestWay)
         current.level = min(max(target, 0), 1)

@@ -25,8 +25,10 @@ final class Overlay: NSObject {
     private var state = PopupState()
     /// What the popup turns into, right after it appears.
     private var nextSymbol: PlaybackSymbol?
-    /// Whether the finger has lifted, so that the popup goes away in a moment.
+    /// Whether the control has closed, so that the popup goes away in a moment.
     private var isHiding = false
+    /// When what it shows changed last.
+    private var changed = 0.0
 
     /// Call this once, so that the popup is as quick the first time as it is later.
     func warmUp() {
@@ -48,6 +50,7 @@ final class Overlay: NSObject {
         let old = popup.isOpen ? state.status : nil
         nextSymbol = nil
         isHiding = false
+        changed = CACurrentMediaTime()
         var isSkip = false
         switch content {
         case .level(let kind, let level):
@@ -79,12 +82,12 @@ final class Overlay: NSObject {
         popup.show(state)
     }
 
-    /// Lingers for a moment and goes away, like the Mac's own.
+    /// Goes away, like the Mac's own. What has just changed lingers for a moment before that.
     func hide(after delay: Double? = nil) {
         cancel(#selector(fadeOut))
         cancel(#selector(close))
         isHiding = true
-        perform(#selector(fadeOut), with: nil, afterDelay: delay ?? linger)
+        perform(#selector(fadeOut), with: nil, afterDelay: delay ?? max(0, changed + linger - CACurrentMediaTime()))
     }
 
     private var linger: Double {
@@ -123,6 +126,7 @@ final class Overlay: NSObject {
         state.song = song
         guard popup.isOpen else { return }
         popup.show(state)
+        changed = CACurrentMediaTime()
         // The name of a new song has just appeared.
         if case .skip = state.status, isHiding { hide() }
     }

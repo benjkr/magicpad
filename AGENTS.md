@@ -23,7 +23,7 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 |---|---|
 | `Sources/MagicPadCore` | Logic without Apple frameworks: controls, gestures, areas, versions, build progress, the report about a failed update. Has unit tests. |
 | `Sources/MagicPadCore/Control.swift` | All controls there are, with their names and texts, and which gesture each one uses |
-| `Sources/MagicPadCore/ControlBoard.swift` | Which control a finger uses, if there are several |
+| `Sources/MagicPadCore/ControlBoard.swift` | Which control a finger uses, if there are several, and which one stays open when it lifts |
 | `Sources/MagicPadCore/PadGesture.swift`, `SlideGesture.swift`, `ChooseGesture.swift`, `SwipeGesture.swift`, `PressGesture.swift` | The gestures. Controls share them. `ChooseGesture` goes through a row of things, like apps. |
 | `Sources/MagicPad/ControlActions.swift` | What each control changes on the Mac. The files it uses do the work, like `DisplayBrightness.swift` or `SystemActions.swift`. |
 | `Sources/MagicPad/LevelControl.swift` | What all sliders have in common: changing a level in the background |
@@ -61,6 +61,9 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 - A new control needs a case in `ControlKind` (its raw value is saved, so never change it), a symbol in `ControlSymbols.swift`, a line in
   `ControlActions.swift`, and room in the arsenal, whose height is fixed in `WindowLayout`. Under a button there is room for two short lines. A new gesture needs a type like `SwipeGesture`, a case in `GestureKind`,
   and what the compiler then asks for: something that lights up and something in `ControlFace.swift`.
+- A lifted finger isn't the end: a control that did something stays open until the key is let go (`isOpen` in `PadGesture`), and the next finger goes on
+  with it. `GestureEvent.lifted` is the finger, `ended` is the key. What should only happen once, like choosing from a list, belongs to the end. The trackpad reports nothing
+  without a finger, so `SlideTracker.check()` looks at the key meanwhile.
 - The arsenal is drawn twice, in the window and in the full screen that grows out of it. So it has no state of its own, only what is in `TrackpadModel`.
 - Show a panel that belongs in every space with `showInEverySpace()`. `.canJoinAllSpaces` alone isn't enough: on the user's Mac it left out
   apps that were in full screen before MagicPad started. The test Mac doesn't do that, so `spaces.py` can't catch it there unless that option is taken out.
@@ -116,6 +119,8 @@ ignores, so they exist only on that PC. Run them from that folder in Git Bash. T
    `python nowsmd.py python windowtest.py <name>` checks the windows in Switch Apps with real windows (parts: `windows`, `more`, `off`, `short`). `bash snapslow.sh <project folder> <name>`, then
    `python nowsmd.py python windowglass.py <name> dark slow`, takes stills of how they open and how the glass flies up. `stickyglass.py` does the same with closer steps of how the glass sticks and flows. The copy has to be allowed under Accessibility and Screen Recording on the test Mac, once for each
    name (`win` is). `winrig.py` starts it so that macOS sees it as an app of its own. An app started through ssh counts as ssh.
+   While the key is held, what a control opened stays there. So in a script, let go of the key between two things that have nothing to do with each other.
+   `python nowsmd.py python staytest.py <name>` checks that itself (parts: `levels`, `apps`).
    `switchperf.py build <project folder> <name>`, then `switchperf.py run <name> <other name>`, measures how long it takes, also compared with an older copy.
 4. **Test updating**, if that changed: `PROJECT=<project folder> bash updpack.sh`, then `python upd.py same`, `bad` and `good`. This uses local files. `good` takes
    about 10 seconds. Run `updpack.sh` again after `good`, because that replaces the test copy.
@@ -156,6 +161,7 @@ python sim.py sheet ../build/sim/<name>-volume.mp4 3.5 4.2  # every frame betwee
   Mistakes are often only one frame long, and 30 leaves out every second one.
 - `--slow 8` is slow motion without another build, `--look light`, `--height 480` for a smaller video, `--out <folder>`.
 - `windows` goes up to the windows of an app in Switch Apps and down again. The glass there is best checked with `--slow 4` and `sheet`.
+- `stay` shows what stays when the finger lifts, on a screen with a notch: sliding on, swipes, Switch Apps, and letting go of the key.
 - A scene is a text file in `sim/scenes` with steps like `open`, `move tile:brightness .4`, `press`, `touch .2 .9` and `slide .7 .9 .8`. `python sim.py help` lists them.
   To show a single view, or a design that isn't in the app yet, write a scene in Swift, like `sim/scenes/example.swift`.
 - `sim/scenes/popups.swift` shows the popup with and without a notch: `python sim.py build popups scenes/popups.swift`, then

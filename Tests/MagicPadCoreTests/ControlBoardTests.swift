@@ -26,27 +26,26 @@ final class ControlBoardTests: XCTestCase {
         XCTAssertEqual(frame(finger(0.2, 0.3)), .init(.brightness, .began))
         guard case .changed(let level) = frame(finger(0.3, 0.3))?.gesture else { return XCTFail() }
         XCTAssertGreaterThan(level, 0.6)
-        XCTAssertEqual(frame(), .init(.brightness, .ended(wasTap: false)))
+        XCTAssertEqual(frame(), .init(.brightness, .lifted(wasTap: false)))
         XCTAssertEqual(frame(finger(0.7, 0.3)), .init(.lockScreen, .began))
-        XCTAssertEqual(frame(), .init(.lockScreen, .ended(wasTap: true)))
+        XCTAssertEqual(frame(), .init(.lockScreen, .lifted(wasTap: true)))
         XCTAssertNil(frame(finger(0.7, 0.1)))
+        XCTAssertEqual(board.cancel(), .init(.lockScreen, .ended))
         XCTAssertNil(board.kind)
         XCTAssertNil(board.cancel())
-        frame(finger(0.7, 0.3))
-        XCTAssertEqual(board.cancel(), .init(.lockScreen, .ended(wasTap: false)))
     }
 
     func testAButtonOnlyReactsToATap() {
         board.controls = [Control(.darkMode, area: PadArea(left: 0.2, right: 0.8, bottom: 0.2, top: 0.8))]
         frame(finger(0.4, 0.5))
         XCTAssertNil(frame(finger(0.6, 0.5)))
-        XCTAssertEqual(frame(), .init(.darkMode, .ended(wasTap: false)))
+        XCTAssertEqual(frame(), .init(.darkMode, .ended))
     }
 
     func testATapOnASliderWithoutOneDoesNothing() {
         board.controls = [Control(.brightness, area: .standardVolume)]
         frame(finger(0.4, 0.9))
-        XCTAssertEqual(frame(), .init(.brightness, .ended(wasTap: false)))
+        XCTAssertEqual(frame(), .init(.brightness, .ended))
     }
 
     func testAFingerHigherUpTakesOverFromOneThatRests() {
@@ -54,7 +53,7 @@ final class ControlBoardTests: XCTestCase {
         XCTAssertEqual(frame(finger(0.5, 0.6), finger(0.3, 0.9, id: 2)), .init(.volume, .began))
         XCTAssertEqual(board.touchID, 2)
         XCTAssertNil(frame(finger(0.5, 0.6), finger(0.3, 0.9, id: 2)))
-        XCTAssertEqual(frame(finger(0.5, 0.6)), .init(.volume, .ended(wasTap: true)))
+        XCTAssertEqual(frame(finger(0.5, 0.6)), .init(.volume, .lifted(wasTap: true)))
     }
 
     func testAFingerLowerDownNeverTakesOver() {
