@@ -43,8 +43,14 @@ Good to know:
 - Pressing the volume plays or pauses whatever is playing: the volume bar in the popup folds up into a play or pause symbol,
   depending on what you just did. A press also mutes on Microphone, and turns Night Shift on or off.
 - On Switch Apps, put your finger down anywhere and slide either way: a few millimeters bring back the app you used last, going on brings
-  up older ones, and turning around goes back. Lift your finger to stay in an app. A row of icons shows where you are, and the glass around the icon stretches with your finger. Apps without a window
-  are left out. All windows of an app come along, because macOS only lets apps with the Accessibility permission pick a single one.
+  up older ones, and turning around goes back. Lift your finger to stay in an app. A row of icons shows where you are, and the glass around the icon flows along with your finger. Apps without a window
+  are left out. All windows of an app come along. On a shorter control, the way through all apps is shorter too.
+- To pick a single window as well, turn on **Show Windows in Switch Apps** in the menu. It is there once Switch Apps is on the
+  trackpad. macOS then asks you to allow MagicPad under Accessibility in System Settings, because it doesn't let apps pick a window without that. From then on,
+  the windows of an app that has several open above its icon. Move your finger up a little to go through them, and down again to
+  go on with the apps. It shows the windows in the space where you are, and minimized ones. macOS also asks whether MagicPad may
+  record the screen. That is for the small pictures of the windows. Without it, they are drawings. The pictures are only taken while
+  you use Switch Apps, and never saved.
 - Each swipe goes one further. If a control is narrow, a shorter swipe is enough. Many music apps first go back to the start of
   the current song, like with the key on the keyboard.
 - What your Mac doesn't have, like a light under the keys, says so when you use it.
@@ -93,5 +99,7 @@ It prints how many trackpads it found, whether it sees the key, and each finger'
   and stop with MagicPad. If macOS doesn't say, the popup shows one symbol for both, and no cover.
 - The glass shows the windows behind it live, without recording the screen. The soft blur uses a private
   layer type, and falls back to a standard material if a macOS update removes it.
-- It is designed not to need the Accessibility permission.
+- It doesn't need the permissions for Accessibility and Screen Recording, unless you want to pick single windows in Switch Apps. So that
+  macOS remembers them after an update, MagicPad says who it is by its identifier (`local.magicpad`) and not by its exact code, which changes with
+  every build. Another program on your Mac that claims the same identifier would get them too.
 - The gestures are in `Sources/MagicPadCore`, and controls share them. Test it with `swift test` (needs Xcode on a Mac, and also runs on Linux).

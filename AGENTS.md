@@ -29,7 +29,11 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 | `Sources/MagicPad/LevelControl.swift` | What all sliders have in common: changing a level in the background |
 | `Sources/MagicPad/SlideTracker.swift` | Feeds fingers to `ControlBoard` and changes levels on the trackpad's thread, and reports to the main thread what to show |
 | `Sources/MagicPad/AppDelegate.swift` | Starts everything, the menu, shows what `SlideTracker` reports |
-| `Sources/MagicPad/AppSwitcher.swift`, `AppRow.swift` | Switch Apps: which apps there are and bringing them to the front, on the trackpad's thread and queues, and the popup with their icons. The popup draws its glass and icons while the finger rests, then only layers move. The glass around the chosen icon stretches with the finger (`Reach` says where that is). All icons stay in front of it: one that changed sides would flash. It is scaled, because a new size of Apple's glass takes milliseconds. For the same reason, every name above the row has its own piece of glass, drawn while the finger rests. |
+| `Sources/MagicPad/AppSwitcher.swift`, `AppRow.swift` | Switch Apps: which apps there are and bringing them to the front, on the trackpad's thread and queues, and the popup with their icons. The popup draws its icons while the finger rests, then only layers move. All icons stay in front of the glass around the chosen one: one that changed sides would flash. A new size of Apple's glass takes milliseconds, so every name below the row has its own piece of it, drawn while the finger rests. |
+| `Sources/MagicPad/AppWindows.swift`, `WindowPictures.swift`, `WindowCard.swift` | The windows of an app in Switch Apps: asking for them and raising one, through Accessibility, pictures of them, through Screen Recording, and how they look in the popup. Off until it is turned on in the menu. A picture takes about 40 ms on the test Mac, so those for the first three apps are taken when the finger comes down. |
+| `Sources/MagicPad/LiquidBody.swift`, `Sources/MagicPadCore/LiquidOutline.swift` | The glass of that popup: row, risen icon and windows flow together like drops, and the drop around the chosen one lies on top. A line around them masks a blur, which takes about 1.5 ms for each picture. Apple's own merging glass took 3 for the row alone. |
+| `Sources/MagicPadCore/StickyDrop.swift` | The drop of glass around the chosen one: a body, which leans toward the finger, and a tail that comes just behind. It gets a little longer on its way but stays one drop: with a tail that held on and a thread that tore, the user found it way too sticky. To the windows, it rises through the bridge first and then goes to the side. |
+| `Sources/MagicPad/RowMotion.swift` | Moving for every picture on the screen, and the springs of what else moves in the popup |
 | `Sources/MagicPad/MediaControl.swift`, `PlaybackState.swift` | Play and pause, and whether something is playing: a script in `osascript` that stays open, because macOS only tells Apple's own programs |
 | `Sources/MagicPad/Overlay.swift` | The popup: a level, whose bar folds up into the play or pause symbol, skipped songs, and short messages. This decides what it shows, where and for how long. |
 | `Sources/MagicPad/Popup.swift`, `PopupLayout.swift` | The window of the popup, and where everything is on it: black out of the notch, or glass in the corner of screens without one |
@@ -60,9 +64,14 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 - Show a panel that belongs in every space with `showInEverySpace()`. `.canJoinAllSpaces` alone isn't enough: on the user's Mac it left out
   apps that were in full screen before MagicPad started. The test Mac doesn't do that, so `spaces.py` can't catch it there unless that option is taken out.
 - Don't rely on `NSPopover` closing itself (`.transient`): while another app is the active one, it misses clicks. `UpdateBubble` watches for clicks itself.
-- Nothing may ask for a permission. Private frameworks are fine, if a missing function only turns off its control.
+- Nothing may ask for a permission, with one exception that the user chose: Show Windows in Switch Apps, which is off at first. It asks for
+  Accessibility, and then for Screen Recording, without which the windows are drawings. Private frameworks are fine, if a missing function only turns off its control.
 - macOS only lets apps with the Accessibility permission bring a single window of another app to the front. Without it,
-  `_SLPSSetFrontProcessWithOptions` with a window's number only brings its app to the front. So Switch Apps is about apps.
+  `_SLPSSetFrontProcessWithOptions` with a window's number only brings its app to the front, `SLPSPostEventRecordTo` fails with 1002,
+  and windows have no titles. Even `sudo` can't give the permission.
+- `build.sh` signs with a requirement that only names the identifier. Without it, macOS forgets the permission with every update,
+  while its switch in System Settings still looks turned on. So never change the identifier or that line.
+- macOS says that a minimized window is a dialog (`AXDialog`), and doesn't list windows in other spaces.
 - Responsiveness is the point of this app. The path from finger to volume never waits for the main thread. A call to
   the audio system can take longer than the time between two finger reports, so never make one on the main thread. If something falls
   behind, it skips to the latest state and never works through a queue of old ones.
@@ -103,6 +112,9 @@ ignores, so they exist only on that PC. Run them from that folder in Git Bash. T
    as long, and `python pickup.py slow dark` takes stills of dragging a control out of the arsenal, letting go and dragging it back.
    Before a release, also run `bash tools27.sh <project folder>`: it builds as if with the tools for macOS 27, which the test Mac doesn't have.
    For Switch Apps, `switchtest.py`, `switchedge.py` and `switchspace.py` check with real apps what ends up in front. `switchfull.py` checks that the row is there over apps in full screen. `switchglass.py <name> dark` takes stills of the popup while the finger moves. `bash snapslow.sh <project folder>`, then `python snapslow.py snapslow dark`, takes them with the popup 8 times slower.
+   `python nowsmd.py python windowtest.py <name>` checks the windows in Switch Apps with real windows (parts: `windows`, `more`, `off`, `short`). `bash snapslow.sh <project folder> <name>`, then
+   `python nowsmd.py python windowglass.py <name> dark slow`, takes stills of how they open and how the glass flies up. `stickyglass.py` does the same with closer steps of how the glass sticks and flows. The copy has to be allowed under Accessibility and Screen Recording on the test Mac, once for each
+   name (`win` is). `winrig.py` starts it so that macOS sees it as an app of its own. An app started through ssh counts as ssh.
    `switchperf.py build <project folder> <name>`, then `switchperf.py run <name> <other name>`, measures how long it takes, also compared with an older copy.
 4. **Test updating**, if that changed: `PROJECT=<project folder> bash updpack.sh`, then `python upd.py same`, `bad` and `good`. This uses local files. `good` takes
    about 10 seconds. Run `updpack.sh` again after `good`, because that replaces the test copy.
@@ -119,6 +131,7 @@ Good to know:
 
 - All sessions share that Mac, its screen and `build/livetest`. `rig.lock` in that folder says that the screen is in use. Never run two
   tests or films at once: both then give wrong results. In another worktree, work with a copy of the scripts, and check that nobody else uses the Mac.
+  `bash turn.sh python <test>` waits for its turn first and then runs it with `nowsmd.py`, whose 100 seconds otherwise include the waiting.
 - The Mac sometimes clicks a window by itself, which ends Practice or brings another app to the front. That is not a bug in MagicPad. Close
   Finder's windows first, or run the test with `python nowsmd.py python <test>`, which pauses WSM's service meanwhile.
 - Don't control other apps with `osascript`: it opens a permission question and waits forever. Click through `vnc.py` instead.
@@ -134,13 +147,14 @@ Nothing appears on the test Mac's screen, so it needs no lock, and sessions can 
 ```sh
 cd sim
 python sim.py build <name>                              # 5 to 25 seconds
-python sim.py run <name> volume apps practice controls  # all at once, 1 to 7 seconds each; videos and stills in build/sim
+python sim.py run <name> volume apps windows practice controls  # all at once, 1 to 7 seconds each; videos and stills in build/sim
 python sim.py sheet ../build/sim/<name>-volume.mp4 3.5 4.2  # every frame between two times in one picture
 ```
 
 - Use `--fps 30` while trying things out: it saves about a quarter to a third of the time. Use 60, the default, for the final check and for every video the user gets.
   Mistakes are often only one frame long, and 30 leaves out every second one.
 - `--slow 8` is slow motion without another build, `--look light`, `--height 480` for a smaller video, `--out <folder>`.
+- `windows` goes up to the windows of an app in Switch Apps and down again. The glass there is best checked with `--slow 4` and `sheet`.
 - A scene is a text file in `sim/scenes` with steps like `open`, `move tile:brightness .4`, `press`, `touch .2 .9` and `slide .7 .9 .8`. `python sim.py help` lists them.
   To show a single view, or a design that isn't in the app yet, write a scene in Swift, like `sim/scenes/example.swift`.
 - `sim/scenes/popups.swift` shows the popup with and without a notch: `python sim.py build popups scenes/popups.swift`, then
@@ -160,6 +174,7 @@ python sim.py sheet ../build/sim/<name>-volume.mp4 3.5 4.2  # every frame betwee
 | `python filmturn.py <name> dark` (or `light`) | The switch for the direction: turning a slider, the songs and a tall control, Practice, and a slide up on the desktop (about 40 seconds). `turntest.py <name>` tests it. |
 | `python nowsmd.py python filmswitch.py <name> dark` (or `light`) | Switch Apps: adding it, and on the desktop going through all apps, back and forth between two, and to the left (about 40 seconds) |
 | `python nowsmd.py python filmcompare.py take <name> dark`, for two copies, then `python filmcompare.py join <name> <title> <name> <title> dark` | The popup of Switch Apps in two versions next to each other, with the same finger (about 20 seconds). It says how long the recorder stalled. |
+| `python nowsmd.py python filmwindows.py win dark` (or `light`) | The windows in Switch Apps: turning them on in the menu, going up, across, down and on to another app (about 25 seconds). `-zoom.mp4` shows the popup enlarged. |
 | `python filmplay.py dark` (or `light`) | Tapping to pause and play, and a slide right after (about 20 seconds). `-zoom.mp4` also shows the popup enlarged, `-sheet.png` its steps. |
 | `bash notchslow.sh <project folder> 5 notchfilm`, then `python filmnotch.py dark notch` (or `corner`) | The popup: volume, pause, play, songs (about 90 seconds). It films a copy that is 5 times slower and plays that 5 times faster, because the recorder gets too few pictures. |
 | `python filmspaces.py <name> dark` (or `light`) | The popup on the desktop and in two apps that were in full screen before MagicPad started (about 25 seconds) |
@@ -169,6 +184,8 @@ python sim.py sheet ../build/sim/<name>-volume.mp4 3.5 4.2  # every frame betwee
 | `bash updpack.sh X.Y.Z name`, then `python filmupd.py local name` | The same for a version that isn't released yet, from local files. With a new name, macOS asks to allow notifications, like on a new Mac. |
 
 - `film.py`, `filmplay.py` and `perf.sh` use the copy in `~/t/live`, which `./pushbuild.sh` builds.
+- **Record films at 480p.** `vnc.py` does that by itself. Stills and screenshots stay in full quality. To enlarge a part, cut it out of the full picture
+  (`record` has `zoom` for that), not out of the small film.
 - Films and stills land in `build/livetest/p`. Copy the good ones to `build/proof/<feature>`.
 - For something new, write a script like `filmupd.py`: `vnc.py` has `record`, `stop`, `glide`, `click`, `key` and `still`.
   The pointer isn't part of the picture, so draw it in as those scripts do.

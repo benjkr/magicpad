@@ -85,10 +85,3 @@ extension CALayer {
     /// A layer that has never been drawn has nothing to say about where it is.
     private var isOnScreenAlready: Bool { presentation() != nil }
 }
-
-func withoutAnimation(_ change: () -> Void) {
-    CATransaction.begin()
-    CATransaction.setDisableActions(true)
-    change()
-    CATransaction.commit()
-}

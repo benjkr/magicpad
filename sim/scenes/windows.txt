@@ -1,0 +1,36 @@
+# Switch Apps with windows: to an app that has three, up to them, through them, down again, on to the next app and up there too
+control apps .25 .75 .3 .58
+region 400 620 1240 460
+retina
+trackpad on
+wait .3
+option down
+touch .45 .42
+wait .4
+slide .50 .42 .25
+wait .7
+still open
+slide .50 .51 .2
+wait .6
+still up
+slide .59 .51 .45
+wait .5
+still across
+slide .68 .51 .45
+wait .5
+slide .59 .51 .4
+wait .4
+slide .59 .42 .25
+wait .5
+still down
+slide .645 .42 .35
+wait .6
+slide .645 .51 .2
+wait .5
+still next
+slide .72 .51 .4
+wait .7
+lift
+wait .1
+option up
+wait 1

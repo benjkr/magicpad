@@ -32,5 +32,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 "${compile[@]}" -o "$app/Contents/MacOS/MagicPad" "$objects"/core/*.o "$objects"/app/*.o
 cp Info.plist "$app/Contents/"
 cp assets/AppIcon.icns "$app/Contents/Resources/"
-codesign --force --sign - "$app"
+# Without a certificate, macOS would take every build for another app, and forget after each update what the user has
+# allowed. So this says that it is the one with this identifier.
+codesign --force --sign - -r="designated => identifier \"$(plutil -extract CFBundleIdentifier raw Info.plist)\"" "$app"
 echo "Built $PWD/$app"

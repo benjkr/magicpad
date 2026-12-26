@@ -31,6 +31,8 @@ public enum GestureEvent: Equatable, Sendable {
     case changed(Double)
     case skipped(Skip)
     case chose(Choice)
+    /// One of the parts of what is chosen, like a window of an app.
+    case chosePart(Choice)
     /// `wasTap` is true when the finger touched briefly without moving.
     case ended(wasTap: Bool)
 }

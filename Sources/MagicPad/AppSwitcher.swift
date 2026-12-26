@@ -4,7 +4,8 @@ import MagicPadCore
 /// Brings one app after another to the front, those that were used last first, like Command-Tab.
 ///
 /// macOS only lets apps with the Accessibility permission bring a single window to the front. So this is
-/// about apps, and all windows of one come along.
+/// about apps, and all windows of one come along. If the user turned on windows and allowed that, the finger can
+/// also go through those of an app, see `AppWindows`.
 ///
 /// `begin`, `go` and `end` are called on the trackpad's thread, and never wait for macOS. If switching falls behind
 /// the finger, it skips to the app where the finger is now.
@@ -38,6 +39,19 @@ final class AppSwitcher: @unchecked Sendable {
         let isAway: Bool
     }
 
+    /// The windows of an app that has several.
+    struct Windows: Equatable {
+        var all: [AppWindows.Window]
+        /// The one in front, or the last one that the finger chose.
+        var chosen: Int
+    }
+
+    /// Where the finger wants to go.
+    private struct Target {
+        var entry: Entry
+        var window: AppWindows.Window?
+    }
+
     /// How long a finger has to stay on an app that is away. Passing by it would change the space.
     private static let rest = 0.2
     /// How long macOS may take to report which app came to the front.
@@ -58,8 +72,20 @@ final class AppSwitcher: @unchecked Sendable {
     private var touches = 0
     /// Where the finger is in it, or nil while it hasn't chosen anything.
     private var chosen: Int?
-    /// The app that still has to come to the front.
-    private var wanted: Entry?
+    /// What still has to come to the front.
+    private var wanted: Target?
+    /// Those of the apps that have several, as far as they are known. A finger that goes up right away gets those from
+    /// before, because the apps can take a while to answer.
+    private var windows: [pid_t: Windows] = [:]
+    /// The apps to whose windows the finger went. Those stay as they are until it lifts.
+    private var visited: Set<pid_t> = []
+    private var asksForWindows = false
+    /// What was in each window last. They are there at once, and then new ones follow.
+    private var pictures: [UInt32: CGImage] = [:]
+    /// The apps whose windows have been looked at with this finger.
+    private var pictured: Set<pid_t> = []
+    /// Called on the main thread when there is a new picture of a window.
+    @MainActor var onPicture: ((UInt32, CGImage) -> Void)?
     /// Counts what was chosen, to find out if something is still the latest.
     private var turn = 0
     /// Those that came to the front because the finger passed by. They don't count as used.
@@ -69,6 +95,12 @@ final class AppSwitcher: @unchecked Sendable {
 
     /// macOS and the app itself have to answer, so this isn't done on the trackpad's or the main thread.
     private let queue = DispatchQueue(label: "MagicPad.apps", qos: .userInteractive)
+    /// The app that came to the front last with this finger. Only use this on `queue`.
+    private var broughtUp: pid_t?
+    /// Asks all apps for their windows at the same time, so that one that hangs doesn't hold up the others.
+    /// Each app by itself, so that the one where the finger is doesn't wait for the others.
+    private let picturing = DispatchQueue(label: "MagicPad.pictures", qos: .userInitiated, attributes: .concurrent)
+    private let asking = DispatchQueue(label: "MagicPad.single-windows", qos: .userInteractive, attributes: .concurrent)
     /// Reads windows and icons. While an app is starting, macOS can take a few hundred milliseconds to answer.
     private let reading = DispatchQueue(label: "MagicPad.windows", qos: .userInteractive)
     /// Keeps track of which apps are used, so that this never waits for the other two. Even the number of an
@@ -90,6 +122,7 @@ final class AppSwitcher: @unchecked Sendable {
         reading.async { [self] in
             // The first time takes longest.
             readPlaces()
+            readWindows(of: apps)
             apps.forEach { loadIcon(of: $0) }
         }
     }
@@ -114,10 +147,13 @@ final class AppSwitcher: @unchecked Sendable {
     func begin(_ completion: @escaping @Sendable ([Entry]) -> Void) {
         let touch = lock.withLock {
             row = []
+            visited = []
+            pictured = []
             chosen = nil
             touches += 1
             return touches
         }
+        queue.async { [self] in broughtUp = nil }
         reading.async { [self] in
             readPlaces()
             let new = lock.withLock { () -> [Entry]? in
@@ -126,6 +162,97 @@ final class AppSwitcher: @unchecked Sendable {
                 return row
             }
             if let new { completion(new) }
+            readWindows(of: lock.withLock { touch == touches ? row.map(\.app) : [] })
+            // Those that the finger most likely goes to. A picture can take longer than the finger.
+            for index in 0..<3 { takePictures(at: index) }
+        }
+    }
+
+    // MARK: Windows of an app
+
+    /// Whether the finger can go up to the windows of an app. Only works once the user has allowed it in macOS.
+    var showsWindows: Bool {
+        get { lock.withLock { asksForWindows } }
+        set {
+            let apps = lock.withLock { () -> [App] in
+                asksForWindows = newValue
+                return used
+            }
+            reading.async { [self] in readWindows(of: apps) }
+        }
+    }
+
+    /// Call this after `readPlaces`, which says who has more than one.
+    private func readWindows(of apps: [App]) {
+        let isAllowed = lock.withLock { asksForWindows } && AppWindows.isAllowed
+        let (several, touch) = lock.withLock { () -> ([App], Int) in
+            guard isAllowed else {
+                windows = [:]
+                pictures = [:]
+                return ([], touches)
+            }
+            let several = apps.filter { places[$0.id]?.count ?? 0 > 1 }
+            for app in apps where !several.contains(where: { $0.id == app.id }) { windows[app.id] = nil }
+            return (several, touches)
+        }
+        for app in several {
+            asking.async { [self] in
+                // An app that is too busy to answer still has those from before.
+                guard let (all, front) = AppWindows.windows(of: app.id, name: app.name) else { return }
+                lock.withLock {
+                    guard touch == touches, !visited.contains(app.id), !app.hasQuit else { return }
+                    let old = windows[app.id]?.all ?? [], ids = Set(all.map(\.id))
+                    for window in old where !ids.contains(window.id) { pictures[window.id] = nil }
+                    windows[app.id] = all.count > 1 ? Windows(all: all, chosen: front) : nil
+                }
+            }
+        }
+    }
+
+    // MARK: Pictures of windows
+
+    func picture(of window: UInt32) -> CGImage? { lock.withLock { pictures[window] } }
+
+    /// Looks at the windows of an app in the row, once for each finger, the front one first. Doesn't wait.
+    func takePictures(at index: Int) {
+        let (all, touch) = lock.withLock { () -> ([AppWindows.Window], Int) in
+            guard row.indices.contains(index), let list = windows[row[index].app.id],
+                  pictured.insert(row[index].app.id).inserted
+            else { return ([], touches) }
+            var all = list.all
+            if all.indices.contains(list.chosen) { all.insert(all.remove(at: list.chosen), at: 0) }
+            return (all, touches)
+        }
+        guard !all.isEmpty else { return }
+        picturing.async { [self] in
+            guard WindowPictures.isAllowed else { return }
+            for window in all {
+                // The finger is already somewhere else.
+                guard lock.withLock({ touch == touches }) else { return }
+                guard let picture = WindowPictures.picture(of: window.id, fitting: WindowCard.size) else { continue }
+                lock.withLock { pictures[window.id] = picture }
+                DispatchQueue.main.async { MainActor.assumeIsolated { self.onPicture?(window.id, picture) } }
+            }
+        }
+    }
+
+    /// Those of an app in the row, if it has several.
+    func windows(at index: Int) -> Windows? {
+        lock.withLock { row.indices.contains(index) ? windows[row[index].app.id] : nil }
+    }
+
+    /// Goes to a window of an app in the row, and returns it.
+    func go(toWindow window: Int, at index: Int) -> AppWindows.Window? {
+        lock.withLock {
+            guard row.indices.contains(index) else { return nil }
+            let entry = row[index]
+            guard let all = windows[entry.app.id]?.all, all.indices.contains(window) else { return nil }
+            windows[entry.app.id]?.chosen = window
+            chosen = index
+            passed.insert(entry.app.id)
+            visited.insert(entry.app.id)
+            want(Target(entry: entry, window: all[window]))
+            return all[window]
         }
     }
 
@@ -157,11 +284,11 @@ final class AppSwitcher: @unchecked Sendable {
     /// Only call this with the lock.
     private func makeRow() -> [Entry] {
         var row = used.compactMap { app in
-            app.id == front?.id ? nil : places[app.id].map { Entry(app: app, isAway: $0 == .away) }
+            app.id == front?.id ? nil : places[app.id].map { Entry(app: app, isAway: !$0.isOnScreen) }
         }
         // The one in front can be without a window, like Finder after a click on the desktop. Then what you see is
         // the app before it, so that one is the first.
-        if let front, places[front.id] == .onScreen || row.count < 2 {
+        if let front, places[front.id]?.isOnScreen == true || row.count < 2 {
             row.insert(Entry(app: front, isAway: false), at: 0)
         }
         return row
@@ -174,13 +301,19 @@ final class AppSwitcher: @unchecked Sendable {
             chosen = index
             let entry = row[index]
             passed.insert(entry.app.id)
-            wanted = entry
-            turn += 1
-            let turn = turn
-            queue.asyncAfter(deadline: .now() + (entry.isAway ? Self.rest : 0)) { [self] in
-                switchToWanted { turn == self.turn }
-            }
+            want(Target(entry: entry))
             return entry
+        }
+    }
+
+    /// Only call this with the lock.
+    private func want(_ target: Target) {
+        wanted = target
+        turn += 1
+        let turn = turn
+        let isAway = target.entry.isAway || target.window?.isMinimized == true
+        queue.asyncAfter(deadline: .now() + (isAway ? Self.rest : 0)) { [self] in
+            switchToWanted { turn == self.turn }
         }
     }
 
@@ -201,12 +334,16 @@ final class AppSwitcher: @unchecked Sendable {
     }
 
     private func switchToWanted(if isLatest: () -> Bool) {
-        let entry = lock.withLock {
-            guard isLatest() else { return nil as Entry? }
+        let target = lock.withLock {
+            guard isLatest() else { return nil as Target? }
             defer { wanted = nil }
             return wanted
         }
-        if let entry { Self.bringToFront(entry) }
+        guard let target else { return }
+        // From one window to the next, the app is already there.
+        if target.window == nil || broughtUp != target.entry.app.id { Self.bringToFront(target.entry) }
+        broughtUp = target.entry.app.id
+        target.window.map(AppWindows.bringToFront)
     }
 
     /// By now, macOS has reported everything. In case it went another way, this goes by what is in front.
@@ -257,7 +394,11 @@ final class AppSwitcher: @unchecked Sendable {
 
     // MARK: Windows
 
-    private enum Place { case onScreen, away }
+    private struct Place {
+        var isOnScreen: Bool
+        /// Also those that nobody ever sees.
+        var count: Int
+    }
 
     private typealias Connection = @convention(c) () -> Int32
     private typealias CopySpaces = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
@@ -268,21 +409,27 @@ final class AppSwitcher: @unchecked Sendable {
     /// Where the windows of each app are. Apps without any are not in here.
     private static func windows() -> [pid_t: Place] {
         var places: [pid_t: Place] = [:]
-        var away: [pid_t: [UInt32]] = [:]
+        var away: [pid_t: [UInt32]] = [:], counts: [pid_t: Int] = [:]
         for window in list(.optionAll) {
             guard let owner = window[kCGWindowOwnerPID] as? pid_t, let id = window[kCGWindowNumber] as? UInt32
             else { continue }
-            if window[kCGWindowIsOnscreen] as? Bool == true { places[owner] = .onScreen } else { away[owner, default: []].append(id) }
+            counts[owner, default: 0] += 1
+            if window[kCGWindowIsOnscreen] as? Bool == true {
+                places[owner] = Place(isOnScreen: true, count: 0)
+            } else {
+                away[owner, default: []].append(id)
+            }
         }
         // Many apps have windows that nobody ever sees. Those are in no space.
         for (owner, ids) in away where places[owner] == nil {
             guard let connection, let copySpaces else {
-                places[owner] = .away
+                places[owner] = Place(isOnScreen: false, count: 0)
                 continue
             }
             let spaces = copySpaces(connection(), allSpaces, ids as CFArray)?.takeRetainedValue()
-            if let spaces, CFArrayGetCount(spaces) > 0 { places[owner] = .away }
+            if let spaces, CFArrayGetCount(spaces) > 0 { places[owner] = Place(isOnScreen: false, count: 0) }
         }
+        for (owner, count) in counts { places[owner]?.count = count }
         return places
     }
 
@@ -339,6 +486,7 @@ final class AppSwitcher: @unchecked Sendable {
             reading.async { [self] in
                 loadIcon(of: app)
                 readPlaces()
+                readWindows(of: [app])
             }
         }
     }
@@ -364,6 +512,8 @@ final class AppSwitcher: @unchecked Sendable {
                 used.first { $0.id == id }?.hasQuit = true
                 used.removeAll { $0.id == id }
                 icons[id] = nil
+                windows[id]?.all.forEach { pictures[$0.id] = nil }
+                windows[id] = nil
                 // Another one can get the same number later.
                 ignored.remove(id)
                 if front?.id == id { front = nil }
