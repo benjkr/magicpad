@@ -65,6 +65,7 @@ STEPS = """Settings, before the first step:
   control <kind> <left> <right> <bottom> <top>    what is on the trackpad, 0 to 1; without any, songs and volume
   empty                          nothing on the trackpad
   level <kind> <0-1>             paused                            nothing is playing
+  notch <width> <height>         a screen with a notch, like 190 32
   apps <name> ...                for Switch Apps, with _ for a space
 Steps, one after another:
   wait <seconds>                 open                              the Controls window
@@ -73,7 +74,7 @@ Steps, one after another:
   pointer on|off                 whether it can be seen
   move <place> [seconds]         press    release    click         the pointer; places: 100,200  pad:.5,.9  tile:darkMode  try  reset
   esc                            look dark|light
-  trackpad on|off                a small picture of the trackpad with the finger, in the corner
+  trackpad on|off [size]         a small picture of the trackpad with the finger and the key, in the corner; size 1 without a number
   slow <times>                   from here on; slow 1 is normal again
   still <name>                   a picture in full size
 # starts a comment."""

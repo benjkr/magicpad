@@ -2,6 +2,7 @@
 public struct PressGesture: PadGesture {
     /// Where it has to start.
     public var area: PadArea
+    public var isOpen = false
 
     private var start: (touch: Touch, time: Double)?
     private var hasMoved = false
@@ -16,15 +17,19 @@ public struct PressGesture: PadGesture {
         touches: [Touch], triggerHeld: Bool, time: Double, level: () -> Double
     ) -> GestureEvent? {
         guard let start else {
-            let inside = touches.filter(area.contains)
-            guard triggerHeld, inside.count == 1 else { return nil }
-            start = (inside[0], time)
+            guard let touch = newFinger(in: touches, triggerHeld: triggerHeld) else { return nil }
+            start = (touch, time)
             hasMoved = false
             return .began
         }
-        guard triggerHeld, let touch = touches.first(where: { $0.id == start.touch.id }) else {
+        guard triggerHeld else {
             self.start = nil
-            return .ended(wasTap: triggerHeld && !hasMoved && time - start.time <= Tap.limit)
+            isOpen = false
+            return .ended
+        }
+        guard let touch = touches.first(where: { $0.id == start.touch.id }) else {
+            self.start = nil
+            return .lifted(wasTap: !hasMoved && time - start.time <= Tap.limit)
         }
         for axis in [PadAxis.across, .upright]
         where abs(axis.position(of: touch) - axis.position(of: start.touch)) >= Tap.deadZone {

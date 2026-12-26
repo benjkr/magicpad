@@ -16,9 +16,9 @@ final class PressGestureTests: XCTestCase {
     func testABriefTouchIsATapAndALongOneIsNot() {
         XCTAssertEqual(frame(finger(0.5, 0.5)), .began)
         XCTAssertNil(frame(finger(0.505, 0.505), after: 0.1))
-        XCTAssertEqual(frame(after: 0.1), .ended(wasTap: true))
+        XCTAssertEqual(frame(after: 0.1), .lifted(wasTap: true))
         frame(finger(0.5, 0.5))
-        XCTAssertEqual(frame(after: 0.4), .ended(wasTap: false))
+        XCTAssertEqual(frame(after: 0.4), .lifted(wasTap: false))
     }
 
     func testMovingInAnyDirectionIsNotATapAlsoWhenItComesBack() {
@@ -26,11 +26,11 @@ final class PressGestureTests: XCTestCase {
             frame(finger(0.5, 0.5))
             frame(finger(x, y))
             frame(finger(0.5, 0.5))
-            XCTAssertEqual(frame(), .ended(wasTap: false), "\(x) \(y)")
+            XCTAssertEqual(frame(), .lifted(wasTap: false), "\(x) \(y)")
         }
         // The next one starts afresh.
         frame(finger(0.5, 0.5))
-        XCTAssertEqual(frame(), .ended(wasTap: true))
+        XCTAssertEqual(frame(), .lifted(wasTap: true))
     }
 
     func testNeedsTheKeyAndOneFingerInside() {
@@ -39,6 +39,6 @@ final class PressGestureTests: XCTestCase {
         XCTAssertNil(frame(finger(0.45, 0.5), finger(0.55, 0.5, id: 2)))
         XCTAssertNil(gesture.touchID)
         frame(finger(0.5, 0.5))
-        XCTAssertEqual(frame(finger(0.5, 0.5), held: false), .ended(wasTap: false))
+        XCTAssertEqual(frame(finger(0.5, 0.5), held: false), .ended)
     }
 }

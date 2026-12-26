@@ -32,7 +32,11 @@ trackpad with its controls as plates of glass on top, and next to it a panel lik
 Click **Try** in that window to fill the screen and see your fingers live. The pointer hides and stays put
 until you press **Esc** or switch to another app. Right Option still works as usual meanwhile.
 
-A popup shows what your finger does, with the cover of the song or video that is playing. On a screen with a notch, the notch
+As long as you hold Right Option, what you opened stays open. Lift your finger, put it down again and go on from where you were, like
+scrolling: turn the volume up further, swipe to one more song or go on through your apps. It doesn't matter where your finger comes down, unless it is on
+another control, which then takes over. Let go of the key to finish.
+
+A popup shows what your finger does, with the cover of the song or video that is playing. On a slider, it is there as soon as you touch it. On a screen with a notch, the notch
 opens into it. On other screens it is in the top right corner.
 
 Good to know:
@@ -43,7 +47,7 @@ Good to know:
 - Pressing the volume plays or pauses whatever is playing: the volume bar in the popup folds up into a play or pause symbol,
   depending on what you just did. A press also mutes on Microphone, and turns Night Shift on or off.
 - On Switch Apps, put your finger down anywhere and slide either way: a few millimeters bring back the app you used last, going on brings
-  up older ones, and turning around goes back. Lift your finger to stay in an app. A row of icons shows where you are, and the glass around the icon flows along with your finger. Apps without a window
+  up older ones, and turning around goes back. Let go of the key to stay in an app. A row of icons shows where you are, and the glass around the icon flows along with your finger. Apps without a window
   are left out. All windows of an app come along. On a shorter control, the way through all apps is shorter too.
 - To pick a single window as well, turn on **Show Windows in Switch Apps** in the menu. It is there once Switch Apps is on the
   trackpad. macOS then asks you to allow MagicPad under Accessibility in System Settings, because it doesn't let apps pick a window without that. From then on,

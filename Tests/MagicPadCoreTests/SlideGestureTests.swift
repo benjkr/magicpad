@@ -115,29 +115,29 @@ final class SlideGestureTests: XCTestCase {
     func testLiftingAfterASlideIsNotATap() {
         frame([finger(0.4)])
         frame([finger(0.5)])
-        XCTAssertEqual(frame([]), .ended(wasTap: false))
+        XCTAssertEqual(frame([]), .lifted(wasTap: false))
         XCTAssertFalse((gesture.touchID != nil))
     }
 
     func testABriefTouchIsATap() {
         frame([finger(0.5)])
         frame([finger(0.504)], after: 0.1)
-        XCTAssertEqual(frame([], after: 0.05), .ended(wasTap: true))
+        XCTAssertEqual(frame([], after: 0.05), .lifted(wasTap: true))
         XCTAssertEqual(volume, 0.5)
     }
 
     func testALongTouchOrReleasingTheKeyIsNotATap() {
         frame([finger(0.5)])
-        XCTAssertEqual(frame([], after: 0.5), .ended(wasTap: false))
+        XCTAssertEqual(frame([], after: 0.5), .lifted(wasTap: false))
         frame([finger(0.5)])
-        XCTAssertEqual(frame([finger(0.5)], held: false), .ended(wasTap: false))
+        XCTAssertEqual(frame([finger(0.5)], held: false), .ended)
     }
 
     func testJumpModeLeavesTheVolumeAloneForATap() {
         gesture.jumpsToFinger = true
         frame([finger(0.9)])
         frame([finger(0.9)], after: 0.1)
-        XCTAssertEqual(frame([]), .ended(wasTap: true))
+        XCTAssertEqual(frame([]), .lifted(wasTap: true))
         XCTAssertEqual(volume, 0.5)
     }
 

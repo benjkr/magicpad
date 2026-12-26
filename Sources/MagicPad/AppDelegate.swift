@@ -84,6 +84,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 checkSlide(after: SlideTracker.quietLimit)
             case .found(let kind, let level):
                 if kind == .volume { volume = level }
+                // Where it is, before the finger moves. If it lifts without moving, this goes again.
+                if let level { overlay.touch(kind, level) }
             case .changed(let kind, let level):
                 // A click right after a slide isn't a press.
                 hasPressed = true
@@ -99,14 +101,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 appRow.prepare(entries)
             case .reached(let entries, let reach, let windows, let part):
                 appRow.show(entries, reach, windows, part)
-            case .ended(let wasTap):
-                NSObject.cancelPreviousPerformRequests(
-                    withTarget: self, selector: #selector(checkSlide as () -> Void), object: nil)
+            case .lifted(let wasTap):
+                overlay.untouch()
+                checkSlide(after: SlideTracker.keyInterval)
+                pointer.release()
+                appRow.letGo()
+                controlsWindow?.slideEnded()
+                if wasTap { press() }
+            case .ended:
+                cancelCheck()
                 pointer.release()
                 overlay.hide()
                 appRow.hide()
                 controlsWindow?.slideEnded()
-                if wasTap { press() }
             }
         }
         pointer.hold()
@@ -133,8 +140,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// For a tap or a click on a control.
     private func press() {
-        guard !hasPressed, !tracker.isMoving else { return }
+        guard !hasPressed, !tracker.isMoving, !tracker.isOutside else { return }
         hasPressed = true
+        tracker.keepOpen()
         switch touched {
         case .volume, .position, .playPause: playOrPause()
         default:
@@ -153,17 +161,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // A slide may have started in the meantime.
             guard !tracker.isMoving else { return }
             overlay.show(.playback(isPlaying: isPlaying, volume: volume))
-            overlay.hide()
+            if !tracker.isActive { overlay.hide() }
         }
     }
 
-    /// Never leaves the pointer locked if the trackpad goes quiet or disconnects.
+    /// Closes everything when the key is let go without a finger on the trackpad, and never leaves the pointer locked if the
+    /// trackpad goes quiet or disconnects.
     @objc private func checkSlide() {
-        if let time = tracker.cancelIfQuiet() { checkSlide(after: time) }
+        if let time = tracker.check() { checkSlide(after: time) }
     }
 
+    /// Also while a menu is open.
     private func checkSlide(after delay: Double) {
-        perform(#selector(checkSlide as () -> Void), with: nil, afterDelay: delay)
+        cancelCheck()
+        perform(#selector(checkSlide as () -> Void), with: nil, afterDelay: delay, inModes: [.common])
+    }
+
+    private func cancelCheck() {
+        NSObject.cancelPreviousPerformRequests(
+            withTarget: self, selector: #selector(checkSlide as () -> Void), object: nil)
     }
 
     // MARK: Controls

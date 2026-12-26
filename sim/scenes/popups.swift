@@ -11,14 +11,7 @@ private func popup(_ sim: Sim, hasNotch: Bool, isLate: Bool = false) {
     sim.region = CGRect(x: hasNotch ? 640 : 1280, y: 0, width: 640, height: 360)
     sim.scale = 2
     sim.length = 7.4
-    // The camera is in front of everything.
-    let cutout = CALayer()
-    cutout.frame = CGRect(x: 960 - notch.width / 2, y: 1080 - notch.height, width: notch.width, height: notch.height)
-    cutout.backgroundColor = .black
-    cutout.cornerRadius = 9
-    cutout.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-    cutout.zPosition = 8_000
-    if hasNotch { sim.stage.addSublayer(cutout) }
+    if hasNotch { sim.drawNotch(notch) }
 
     let overlay = Overlay()
     overlay.warmUp()

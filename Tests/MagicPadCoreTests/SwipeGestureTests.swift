@@ -34,7 +34,7 @@ final class SwipeGestureTests: XCTestCase {
         XCTAssertEqual(swipe(from: 0.02, to: 0.98), [.next])
         XCTAssertEqual(swipe(from: 0.98, to: 0.02), [])
         XCTAssertEqual(gesture.skip, .next)
-        XCTAssertEqual(frame([]), .ended(wasTap: false))
+        XCTAssertEqual(frame([]), .lifted(wasTap: false))
         XCTAssertNil(gesture.skip)
         XCTAssertEqual(swipe(from: 0.98, to: 0.5), [.previous])
     }
@@ -43,7 +43,7 @@ final class SwipeGestureTests: XCTestCase {
         XCTAssertEqual(frame([finger(0.5)]), .began)
         XCTAssertNil(frame([finger(0.55)]))
         XCTAssertNil(frame([finger(0.45)]))
-        XCTAssertEqual(frame([]), .ended(wasTap: false))
+        XCTAssertEqual(frame([]), .lifted(wasTap: false))
     }
 
     func testANarrowAreaNeedsAShorterSwipe() {
@@ -79,7 +79,7 @@ final class SwipeGestureTests: XCTestCase {
 
     func testReleasingTheKeyEndsTheSwipe() {
         frame([finger(0.3)])
-        XCTAssertEqual(frame([finger(0.6)], held: false), .ended(wasTap: false))
+        XCTAssertEqual(frame([finger(0.6)], held: false), .ended)
     }
 
     func testLeavingTheAreaKeepsSwiping() {

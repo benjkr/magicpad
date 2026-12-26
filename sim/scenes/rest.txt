@@ -1,0 +1,52 @@
+# A finger that only touches a slider: the popup says where it is, and goes when it lifts without moving. If it moves, the popup stays until
+# the key is let go. Then two taps, which pause and play.
+notch 190 32
+control volume 0 1 .78 1
+control songs 0 1 .5 .74
+control microphone 0 1 .18 .46
+level volume 0.4
+trackpad on 1.5
+wait .7
+option down
+wait .5
+touch .4 .89
+wait .8
+still touch
+wait .5
+lift
+wait 1.2
+still lifted
+touch .4 .89
+wait .8
+slide .6 .89 .6
+wait .3
+lift
+wait .7
+still stays
+wait .5
+touch .4 .89
+wait .8
+lift
+wait .8
+option up
+wait 1.2
+option down
+wait .4
+touch .5 .89
+wait .1
+lift
+wait 1
+still paused
+touch .5 .89
+wait .1
+lift
+wait 1
+still playing
+touch .5 .32
+wait .8
+still microphone
+lift
+wait .6
+option up
+wait 1.2
+still end

@@ -7,7 +7,8 @@ import MagicPadCore
 /// about apps, and all windows of one come along. If the user turned on windows and allowed that, the finger can
 /// also go through those of an app, see `AppWindows`.
 ///
-/// `begin`, `go` and `end` are called on the trackpad's thread, and never wait for macOS. If switching falls behind
+/// The row stays from `begin` to `end`, while one finger after the other goes through it. Both and `go` are called on the
+/// trackpad's thread, and never wait for macOS. If switching falls behind
 /// the finger, it skips to the app where the finger is now.
 final class AppSwitcher: @unchecked Sendable {
     static let shared = AppSwitcher()
@@ -68,7 +69,7 @@ final class AppSwitcher: @unchecked Sendable {
     private var row: [Entry] = []
     /// Where the windows of each app were when macOS was last asked.
     private var places: [pid_t: Place] = [:]
-    /// Counts the fingers that came down, to find out if a row is still for the latest.
+    /// Counts the rows, to find out if something is still for the latest.
     private var touches = 0
     /// Where the finger is in it, or nil while it hasn't chosen anything.
     private var chosen: Int?
@@ -77,12 +78,12 @@ final class AppSwitcher: @unchecked Sendable {
     /// Those of the apps that have several, as far as they are known. A finger that goes up right away gets those from
     /// before, because the apps can take a while to answer.
     private var windows: [pid_t: Windows] = [:]
-    /// The apps to whose windows the finger went. Those stay as they are until it lifts.
+    /// The apps to whose windows the finger went. Those stay as they are until `end`.
     private var visited: Set<pid_t> = []
     private var asksForWindows = false
     /// What was in each window last. They are there at once, and then new ones follow.
     private var pictures: [UInt32: CGImage] = [:]
-    /// The apps whose windows have been looked at with this finger.
+    /// The apps whose windows have been looked at for this row.
     private var pictured: Set<pid_t> = []
     /// Called on the main thread when there is a new picture of a window.
     @MainActor var onPicture: ((UInt32, CGImage) -> Void)?
@@ -97,7 +98,7 @@ final class AppSwitcher: @unchecked Sendable {
 
     /// macOS and the app itself have to answer, so this isn't done on the trackpad's or the main thread.
     private let queue = DispatchQueue(label: "MagicPad.apps", qos: .userInteractive)
-    /// The app that came to the front last with this finger. Only use this on `queue`.
+    /// The app that came to the front last with this row. Only use this on `queue`.
     private var broughtUp: pid_t?
     /// Asks all apps for their windows at the same time, so that one that hangs doesn't hold up the others.
     /// Each app by itself, so that the one where the finger is doesn't wait for the others.
@@ -144,7 +145,7 @@ final class AppSwitcher: @unchecked Sendable {
         }
     }
 
-    /// Call this when a finger comes down. Finds out which apps there are, which takes a few milliseconds, and
+    /// Call this when the control opens. Finds out which apps there are, which takes a few milliseconds, and
     /// calls back from another thread, unless the finger has already moved.
     func begin(_ completion: @escaping @Sendable ([Entry]) -> Void) {
         let touch = lock.withLock {
@@ -226,7 +227,7 @@ final class AppSwitcher: @unchecked Sendable {
 
     func picture(of window: UInt32) -> CGImage? { lock.withLock { pictures[window] } }
 
-    /// Looks at the windows of an app in the row, once for each finger, the front one first. Doesn't wait.
+    /// Looks at the windows of an app in the row, once, the front one first. Doesn't wait.
     func takePictures(at index: Int) {
         let (all, touch) = lock.withLock { () -> ([AppWindows.Window], Int) in
             guard row.indices.contains(index), let list = windows[row[index].app.id],
@@ -330,7 +331,7 @@ final class AppSwitcher: @unchecked Sendable {
         }
     }
 
-    /// The finger lifted, and stays with the app where it is.
+    /// The control closed, and the user stays with the app that is chosen. Only now it counts as used.
     func end() {
         lock.withLock {
             guard let index = chosen else { return }

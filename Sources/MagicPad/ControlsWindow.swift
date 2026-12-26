@@ -369,13 +369,13 @@ final class TrackpadModel: ObservableObject {
         switch activity.value {
         case .sliding(let kind, let percent):
             guard let percent else { return (kind.missing.text, "This Mac or what is connected to it doesn't offer it.") }
-            return ("\(percent)%", "Lift your finger or let go of the key to finish.")
+            return ("\(percent)%", "Lift and slide again to go on. Let go of the key to finish.")
         case .swiping(.songs, let skip?):
             return (skip == .next ? "Next Song" : "Previous Song", "Lift your finger to swipe again.")
         case .swiping(_, let skip?): return (skip == .next ? "Next" : "Previous", "Lift your finger to swipe again.")
         case .swiping(let kind, nil):
             return (kind.gesture.instruction(axis(of: kind)), kind.hint(axis(of: kind)))
-        case .choosing(let kind, true): return (kind.title, "Lift your finger to stay there.")
+        case .choosing(let kind, true): return (kind.title, "Lift and slide again to go on. Let go of the key to stay there.")
         case .choosing(let kind, false):
             return (kind.gesture.instruction(axis(of: kind)), kind.hint(axis(of: kind)))
         case .pressing(let kind): return (kind.title, "Lift your finger to do it.")
