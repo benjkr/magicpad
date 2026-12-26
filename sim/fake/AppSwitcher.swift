@@ -47,7 +47,7 @@ final class AppSwitcher: @unchecked Sendable {
                 AppWindows.Window(id: UInt32(app.id) * 100 + UInt32(index), title: title, size: CGSize(width: 640, height: 420), isMinimized: false)
             }
             windows[app.id] = Windows(all: all, chosen: 0)
-            for (index, window) in all.enumerated() { pictures[window.id] = Self.draw(window.title, Int(app.id) * 3 + index) }
+            for (index, window) in all.enumerated() { pictures[window.id] = DrawnWindow.picture(window.title, Int(app.id) * 3 + index) }
         }
     }
     func begin(_ completion: @escaping ([Entry]) -> Void) {
@@ -75,32 +75,4 @@ final class AppSwitcher: @unchecked Sendable {
         chosen = nil
     }
     func icon(of app: App) -> CGImage? { app.image }
-
-    /// A small document with a title and lines of text.
-    private static func draw(_ title: String, _ look: Int) -> CGImage? {
-        let papers: [(paper: NSColor, ink: NSColor)] = [
-            (NSColor(red: 0.96, green: 0.84, blue: 0.66, alpha: 1), NSColor(red: 0.78, green: 0.33, blue: 0.24, alpha: 1)),
-            (NSColor(red: 0.81, green: 0.93, blue: 0.87, alpha: 1), NSColor(red: 0.18, green: 0.49, blue: 0.36, alpha: 1)),
-            (NSColor(red: 0.85, green: 0.86, blue: 0.98, alpha: 1), NSColor(red: 0.29, green: 0.27, blue: 0.68, alpha: 1)),
-        ]
-        let (paper, ink) = papers[look % papers.count], size = CGSize(width: 320, height: 210)
-        guard let image = NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: 320, pixelsHigh: 210, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: image)
-        paper.setFill()
-        CGRect(origin: .zero, size: size).fill()
-        NSColor(white: 0.93, alpha: 1).setFill()
-        CGRect(x: 0, y: 186, width: 320, height: 24).fill()
-        for (index, color) in [NSColor.systemRed, .systemYellow, .systemGreen].enumerated() {
-            color.setFill()
-            NSBezierPath(ovalIn: CGRect(x: 9 + index * 16, y: 193, width: 10, height: 10)).fill()
-        }
-        (title as NSString).draw(at: CGPoint(x: 18, y: 138), withAttributes: [.font: NSFont.boldSystemFont(ofSize: 30), .foregroundColor: ink])
-        NSColor(white: 0.25, alpha: 0.45).setFill()
-        for line in 0..<5 { CGRect(x: 18, y: 114 - line * 20, width: [270, 250, 280, 230, 120][(line + look) % 5], height: 7).fill() }
-        NSGraphicsContext.restoreGraphicsState()
-        return image.cgImage
-    }
 }

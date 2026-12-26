@@ -1,0 +1,34 @@
+# How the popup closes: a level right when the key is let go, but a pause symbol and a new song only once they could be read
+region 680 0 560 430
+retina
+notch 190 32
+level volume 0.35
+trackpad on
+wait .6
+option down
+wait .3
+touch .3 .9
+wait .15
+slide .6 .9 .7
+wait .1
+option up
+wait .1
+lift
+wait 1.9
+option down
+wait .25
+touch .5 .9
+wait .06
+lift
+wait .08
+option up
+wait 2.2
+option down
+wait .25
+touch .3 .62
+wait .1
+slide .55 .62 .22
+lift
+wait .1
+option up
+wait 2.8

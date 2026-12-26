@@ -70,11 +70,11 @@ STEPS = """Settings, before the first step:
   apps <name> ...                for Switch Apps, with _ for a space
   undecided                      nobody has asked about windows in Switch Apps yet, and macOS allows nothing
 Steps, one after another:
-  wait <seconds>                 open                              the Controls window
+  wait <seconds>                 open                              the Settings window
   option down|up                 the right Option key
   touch <x> <y>                  slide <x> <y> [seconds]           lift            the finger, 0 to 1 from the bottom left
   pointer on|off                 whether it can be seen
-  move <place> [seconds]         press    release    click         the pointer; places: 100,200  pad:.5,.9  tile:darkMode  try  reset  guide:340,130  bubble:250,110
+  move <place> [seconds]         press    release    click         the pointer; places: 100,200  pad:.5,.9  tile:darkMode  try  reset  window:540,27  guide:340,130  bubble:250,110
   esc                            look dark|light
   trackpad on|off [size]         a small picture of the trackpad with the finger and the key, in the corner; size 1 without a number
   slow <times>                   from here on; slow 1 is normal again

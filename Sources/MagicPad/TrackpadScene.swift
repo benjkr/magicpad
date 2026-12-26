@@ -7,14 +7,16 @@ import SwiftUI
 
 /// Where everything is in the window, counted from its top left corner.
 enum WindowLayout {
-    static let window = CGSize(width: 952, height: 598)
+    static let window = CGSize(width: 952, height: 634)
+    /// The middle of the tabs, which are 30 points high.
+    static let tabs = CGPoint(x: 476, y: 26)
     /// The trackpad is as large as fits in here, in the middle.
-    static let pad = CGRect(x: 24, y: 72, width: 560, height: 350)
+    static let pad = CGRect(x: 24, y: 108, width: 560, height: 350)
     /// The middle of the text, which is up to 480 points wide and 63 high.
-    static let label = CGPoint(x: 304, y: 469)
+    static let label = CGPoint(x: 304, y: 505)
     /// The middle of the Try and Reset buttons, which are 28 points high.
-    static let buttons = CGPoint(x: 304, y: 519)
-    static let arsenal = CGRect(x: 608, y: 16, width: 328, height: 566)
+    static let buttons = CGPoint(x: 304, y: 555)
+    static let arsenal = CGRect(x: 608, y: 52, width: 328, height: 566)
 }
 
 /// Where everything is on the screen.
@@ -52,14 +54,41 @@ struct SceneLayout {
 }
 
 struct WindowView: View {
+    private let model: TrackpadModel
+    @ObservedObject private var tab: Live<SettingsTab>
+
+    init(model: TrackpadModel) {
+        self.model = model
+        tab = model.tab
+    }
+
+    var body: some View {
+        let size = WindowLayout.window
+        ZStack(alignment: .topLeading) {
+            WindowGlass()
+            SettingsTabs(model: model)
+                .position(WindowLayout.tabs)
+            ZStack(alignment: .topLeading) {
+                switch tab.value {
+                case .controls: ControlsPage(model: model).transition(.opacity)
+                case .general: GeneralPage(model: model).transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.18), value: tab.value)
+        }
+        .frame(width: size.width, height: size.height)
+        .ignoresSafeArea()
+    }
+}
+
+/// The trackpad with its controls, and the arsenal.
+private struct ControlsPage: View {
     @ObservedObject var model: TrackpadModel
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let layout = SceneLayout(model: model)
-        let size = WindowLayout.window
         ZStack(alignment: .topLeading) {
-            WindowGlass()
             Arsenal(model: model)
                 .position(layout.arsenalCenter)
             GuidanceText(model: model)
@@ -93,8 +122,6 @@ struct WindowView: View {
             }
             .position(layout.smallPadCenter)
         }
-        .frame(width: size.width, height: size.height)
-        .ignoresSafeArea()
     }
 }
 
@@ -141,6 +168,14 @@ extension Stage {
             let end = CGPoint(
                 x: layout.bigPadCenter.x + (layout.arsenalCenter.x - layout.smallPadCenter.x) * layout.scale,
                 y: layout.bigPadCenter.y + (layout.arsenalCenter.y - layout.smallPadCenter.y) * layout.scale)
+            return (center, Placement(center), Placement(end, scale: layout.scale, opacity: 0))
+        }
+        add(At(model) { ($0.inWindow(WindowLayout.tabs), SettingsTabs(model: model)) }, fade: .quick) {
+            let layout = layout()
+            let center = layout.inWindow(WindowLayout.tabs)
+            let end = CGPoint(
+                x: layout.bigPadCenter.x + (WindowLayout.tabs.x - layout.smallPadCenter.x) * layout.scale,
+                y: layout.bigPadCenter.y + (WindowLayout.tabs.y - layout.smallPadCenter.y) * layout.scale)
             return (center, Placement(center), Placement(end, scale: layout.scale, opacity: 0))
         }
         // In the window, what is behind the trackpad is blurred already.
@@ -224,9 +259,14 @@ private struct BackgroundBlur: View {
 /// The window: a soft, darkened view of what is behind it.
 private struct WindowGlass: View {
     @Environment(\.colorScheme) private var colorScheme
+    /// As macOS cuts off the corners of a window with a toolbar.
+    private static var radius: CGFloat {
+        if #available(macOS 26.0, *) { return 26 }
+        return 16
+    }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
         LiveBlur(radius: 11)
             .overlay(colorScheme == .dark ? Color.black.opacity(0.36) : Color.white.opacity(0.55))
             .clipShape(shape)
@@ -314,7 +354,7 @@ private struct EscHint: View {
     }
 }
 
-private struct TrackpadPicture: View {
+struct TrackpadPicture: View {
     @ObservedObject var model: TrackpadModel
     /// Otherwise it is in full screen, where controls only move once they are put down.
     let isInWindow: Bool
@@ -366,7 +406,7 @@ private struct DotGrid: View {
 }
 
 /// The fingers as drops of glass, which bend the trackpad under them.
-private struct Fingers: View {
+struct Fingers: View {
     @ObservedObject private var model: TrackpadModel
     @ObservedObject private var touches: Live<[Touch]>
     @ObservedObject private var slidingFinger: Live<Int32?>

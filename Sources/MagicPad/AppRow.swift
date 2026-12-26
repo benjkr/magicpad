@@ -121,8 +121,10 @@ final class AppRow: NSObject {
 /// toward the finger and flows over to the next one. When the finger goes up to the windows, it flows up through the
 /// bridge to the chosen one. The icon that it lets go of is pulled along a little. All icons are always in front of it: one that
 /// went below it when another is chosen would blur from one moment to the next.
+///
+/// `WindowsDemo` shows a small one in the settings.
 @MainActor
-private final class AppRowContent: NSView {
+final class AppRowContent: NSView {
     struct Windows {
         let app: pid_t
         let all: [AppWindows.Window]
@@ -344,9 +346,10 @@ private final class AppRowContent: NSView {
         }
     }
 
-    /// A new picture of a window.
-    func show(_ picture: CGImage, of window: UInt32) {
-        withoutAnimation { cards.first { $0.window == window }?.show(picture) }
+    /// A new picture of a window. `once` is for one that stays the same.
+    func show(_ picture: CGImage, of window: UInt32, once: Bool = false) {
+        guard let card = cards.first(where: { $0.window == window }), !once || card.picture.contents == nil else { return }
+        withoutAnimation { card.show(picture) }
     }
 
     private func drawCards(of new: Windows) {

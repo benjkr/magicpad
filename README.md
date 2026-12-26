@@ -20,7 +20,7 @@ Switch Apps is a slider in parts, one for each app, and Queue is a list.
 | **Swipe** for the next or previous one | Songs, Sound Output |
 | **Press** or tap for one thing | Play or Pause, Mute Sound, Mute Mic, Dark Mode, Keep Awake, Lock Screen, Display Off, Mission Control, Show Desktop, Screenshot |
 
-Volume and Songs are there from the start. Choose **Arrange Controls…** in the menu to change that. The window shows your
+Volume and Songs are there from the start. Choose **Settings…** in the menu to change that. The window shows your
 trackpad with its controls as plates of glass on top, and next to it a panel like Control Center with all there are:
 
 - Drag a control onto the trackpad to add it, or click it. Drag it off the trackpad to remove it.
@@ -35,7 +35,7 @@ until you press **Esc** or switch to another app. Right Option still works as us
 
 As long as you hold Right Option, what you opened stays open. Lift your finger, put it down again and go on from where you were, like
 scrolling: turn the volume up further, swipe to one more song or go on through your apps. It doesn't matter where your finger comes down, unless it is on
-another control, which then takes over. Let go of the key to finish.
+another control, which then takes over. Let go of the key to finish, and the popup closes right away. Only a pause symbol or a new song that has just come up stays until you could read it.
 
 A popup shows what your finger does, with the cover of the song or video that is playing. On a slider, it is there as soon as you touch it. On a screen with a notch, the notch
 opens into it. On other screens it comes out of the upper edge like a drop, and melts back into it.
@@ -43,7 +43,7 @@ opens into it. On other screens it comes out of the upper edge like a drop, and 
 Good to know:
 
 - Right is more and left is less. The full length of a slider covers the whole range, however short it is. By default the level
-  moves with your finger from wherever it is now. With **Jump to Finger Position** turned on in the menu, a slider acts as a
+  moves with your finger from wherever it is now. With **Jump to Finger Position** turned on in the settings, under **General**, a slider acts as a
   fixed scale: one end is 0% and the other 100%. If you turn a low, wide slider upright, your finger can go on past its end.
 - Pressing the volume plays or pauses whatever is playing: the volume bar in the popup folds up into a play or pause symbol,
   depending on what you just did. A press also mutes on Microphone, and turns Night Shift on or off.
@@ -52,8 +52,8 @@ Good to know:
   are left out. All windows of an app come along. On a shorter control, the way through all apps is shorter too.
 - Switch Apps can also pick a single window. After you use it for the first time, a small panel offers this and takes you to the
   right places in System Settings: macOS doesn't let apps pick a window unless you allow it under Accessibility. The panel
-  notices by itself when you did. **Not Now** ends it for good. Later, you can turn on **Show Windows in Switch Apps** in the menu, which is there
-  once Switch Apps is on the trackpad. A dash in front of it means that macOS doesn't allow it, and choosing it opens the panel again. While something isn't allowed, Switch Apps also has a small badge in the window with your controls: click it to see what is missing and to allow it. Once it is allowed, an app with several windows has a white dot below its icon for each of them (dark ones in light mode), and its windows open above the icon. Move your finger up a little to go through them, and down again to
+  notices by itself when you did. **Not Now** ends it for good. Later, you can turn on **Show Windows in Switch Apps** in the settings, under **General**,
+  once Switch Apps is on the trackpad. If macOS doesn't allow it, there is a button next to it that opens the panel again. While something isn't allowed, Switch Apps also has a small badge in the window with your controls: click it to see what is missing and to allow it. Once it is allowed, an app with several windows has a white dot below its icon for each of them (dark ones in light mode), and its windows open above the icon. Move your finger up a little to go through them, and down again to
   go on with the apps. It shows the windows in the space where you are, and minimized ones. Screen Recording,
   the other permission in the panel, is optional: it is for the small pictures of the windows. Without it, they are drawings. The pictures stay on your Mac, are only taken while
   you use Switch Apps, and are never saved.

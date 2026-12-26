@@ -2,7 +2,7 @@ import AppKit
 import MagicPadCore
 import SwiftUI
 
-/// A small sign on the corner of Switch Apps in the Controls window: macOS doesn't allow its windows yet. A click on it opens
+/// A small sign on the corner of Switch Apps in the Settings window: macOS doesn't allow its windows yet. A click on it opens
 /// `PermissionBubble`.
 struct PermissionBadge: View {
     @ObservedObject var look: Live<ControlItem.Look>

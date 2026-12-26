@@ -62,6 +62,8 @@ final class PermissionGuide {
     private var hasSeenSettings = false
     /// Called when one of these changed, or `badge`.
     var onChange: (() -> Void)?
+    /// Whether the user turned them on, also if macOS doesn't allow them.
+    var showsWindows: Bool { offer.choice == true }
     var badge: WindowsBadge? {
         // Not before macOS has answered once.
         guard !model.states.isEmpty else { return nil }

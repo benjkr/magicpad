@@ -55,7 +55,7 @@ public struct WindowsOffer: Equatable {
         return choice == true && screenRecording != .allowed ? .pictures : nil
     }
 
-    /// Not Now: without the permission, it is turned off, so that the menu says what is true and nobody asks again.
+    /// Not Now: without the permission, it is turned off, so that the settings say what is true and nobody asks again.
     public mutating func decline() { choice = false }
 
     /// Whether a panel that was open when MagicPad quit is there again. System Settings restarts apps that were just

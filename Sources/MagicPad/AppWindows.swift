@@ -14,6 +14,11 @@ enum AppWindows {
         let size: CGSize
         let isMinimized: Bool
         fileprivate let element: AXUIElement
+
+        /// One that doesn't exist, for `WindowsDemo`.
+        static func drawn(_ id: UInt32, _ title: String) -> Self {
+            Self(id: id, title: title, size: CGSize(width: 640, height: 420), isMinimized: false, element: AXUIElementCreateSystemWide())
+        }
     }
 
     /// How long to wait for an app that hangs, in seconds.
