@@ -161,6 +161,7 @@ python sim.py sheet ../build/sim/<name>-volume.mp4 3.5 4.2  # every frame betwee
   Mistakes are often only one frame long, and 30 leaves out every second one.
 - `--slow 8` is slow motion without another build, `--look light`, `--height 480` for a smaller video, `--out <folder>`.
 - `windows` goes up to the windows of an app in Switch Apps and down again. The glass there is best checked with `--slow 4` and `sheet`.
+- `rest` shows the popup when a finger only touches a slider, and taps on it.
 - `stay` shows what stays when the finger lifts, on a screen with a notch: sliding on, swipes, Switch Apps, and letting go of the key.
 - A scene is a text file in `sim/scenes` with steps like `open`, `move tile:brightness .4`, `press`, `touch .2 .9` and `slide .7 .9 .8`. `python sim.py help` lists them.
   To show a single view, or a design that isn't in the app yet, write a scene in Swift, like `sim/scenes/example.swift`.

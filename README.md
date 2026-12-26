@@ -36,7 +36,7 @@ As long as you hold Right Option, what you opened stays open. Lift your finger, 
 scrolling: turn the volume up further, swipe to one more song or go on through your apps. It doesn't matter where your finger comes down, unless it is on
 another control, which then takes over. Let go of the key to finish.
 
-A popup shows what your finger does, with the cover of the song or video that is playing. On a screen with a notch, the notch
+A popup shows what your finger does, with the cover of the song or video that is playing. On a slider, it is there as soon as you touch it. On a screen with a notch, the notch
 opens into it. On other screens it is in the top right corner.
 
 Good to know:

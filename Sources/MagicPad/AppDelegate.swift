@@ -84,6 +84,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 checkSlide(after: SlideTracker.quietLimit)
             case .found(let kind, let level):
                 if kind == .volume { volume = level }
+                // Where it is, before the finger moves. If it lifts without moving, this goes again.
+                if let level { overlay.touch(kind, level) }
             case .changed(let kind, let level):
                 // A click right after a slide isn't a press.
                 hasPressed = true
@@ -100,6 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             case .reached(let entries, let reach, let windows, let part):
                 appRow.show(entries, reach, windows, part)
             case .lifted(let wasTap):
+                overlay.untouch()
                 checkSlide(after: SlideTracker.keyInterval)
                 pointer.release()
                 appRow.letGo()
