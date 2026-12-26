@@ -8,7 +8,7 @@ private func popup(_ sim: Sim, hasNotch: Bool, isLate: Bool = false) {
     // Only for this scene, because the others run at the same time.
     UserDefaults.standard.setVolatileDomain(
         hasNotch ? ["notch": [Double(notch.width), Double(notch.height)]] : [:], forName: UserDefaults.argumentDomain)
-    sim.region = CGRect(x: hasNotch ? 640 : 1280, y: 0, width: 640, height: 360)
+    sim.region = CGRect(x: 640, y: 0, width: 640, height: 360)
     sim.scale = 2
     sim.length = 7.4
     if hasNotch { sim.drawNotch(notch) }
@@ -41,7 +41,7 @@ private func popup(_ sim: Sim, hasNotch: Bool, isLate: Bool = false) {
 }
 
 let scenes: [String: @MainActor (Sim) -> Void] = [
-    "notch": { popup($0, hasNotch: true) }, "corner": { popup($0, hasNotch: false) },
+    "notch": { popup($0, hasNotch: true) }, "plain": { popup($0, hasNotch: false) },
     // The cover arrives after the song.
-    "late": { popup($0, hasNotch: true, isLate: true) }, "latecorner": { popup($0, hasNotch: false, isLate: true) },
+    "late": { popup($0, hasNotch: true, isLate: true) }, "lateplain": { popup($0, hasNotch: false, isLate: true) },
 ]

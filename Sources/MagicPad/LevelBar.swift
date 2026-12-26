@@ -20,12 +20,15 @@ private struct Outline {
     var corners: [CGPoint]
     var line: Double
 
-    func mixed(with other: Outline, _ share: Double) -> Outline {
+    /// Goes a part of the way that is between two others.
+    func moved(from old: Outline, to new: Outline, _ share: Double) -> Outline {
         Outline(
-            corners: zip(corners, other.corners).map { a, b in
-                CGPoint(x: a.x + (b.x - a.x) * share, y: a.y + (b.y - a.y) * share)
+            corners: corners.indices.map {
+                CGPoint(
+                    x: corners[$0].x + (new.corners[$0].x - old.corners[$0].x) * share,
+                    y: corners[$0].y + (new.corners[$0].y - old.corners[$0].y) * share)
             },
-            line: line + (other.line - line) * share)
+            line: line + (new.line - old.line) * share)
     }
 
     var path: CGPath {
@@ -47,7 +50,7 @@ private struct Outline {
 final class LevelBar {
     struct Place: Equatable {
         var bar = CGRect(x: 0, y: 0, width: 100, height: 6)
-        /// The middle of the symbol, and how much larger it is than on the glass.
+        /// The middle of the symbol, and how much larger it is than usual.
         var symbol = CGPoint.zero
         var scale: CGFloat = 1
     }
@@ -55,7 +58,7 @@ final class LevelBar {
     /// The symbol is only bright while it is small, so that it never looks like a full bar.
     private static let foldFade = 0.3
     private static let unfoldFade = 0.12
-    /// Gives the glass a head start, so that it never cuts off the bar.
+    /// Gives the popup a head start, so that it never cuts off the bar.
     private static let unfoldDelay = 0.035
     /// The level waits until the bar has reached it.
     private static let fillDelay = 0.19
@@ -67,10 +70,15 @@ final class LevelBar {
 
     private var place = Place()
     private var symbol: PlaybackSymbol?
-    /// The latest movement, or nil after a change without one.
-    private var movement: (from: Outline, start: Double)?
-    private var motion = Motion.unfold
-    private var delay = 0.0
+    private struct Movement {
+        var from: Outline, to: Outline, motion: Motion, start: Double, swings: Bool
+
+        func progress(at time: Double) -> Double { swings ? motion.swing(at: time - start) : motion.progress(at: time - start) }
+    }
+
+    /// Usually only the latest movement. Those together with something else add up, like those of `CALayer.move`. None after
+    /// a change without one.
+    private var movements: [Movement] = []
 
     var level = 0.0 {
         didSet { if level != oldValue { withoutAnimation { moveFill(with: nil, isJump: false) } } }
@@ -94,11 +102,11 @@ final class LevelBar {
         }
     }
 
-    private func moveFill(with motion: Motion?, isJump: Bool = true) {
+    private func moveFill(with motion: Motion?, since start: Double? = nil, isJump: Bool = true) {
         let size = CGSize(width: place.bar.width * level, height: place.bar.height)
         let radius = min(size.width, size.height) / 2
         if isJump {
-            fill.move(to: CGRect(origin: place.bar.origin, size: size), radius: radius, with: motion)
+            fill.move(to: CGRect(origin: place.bar.origin, size: size), radius: radius, with: motion, since: start)
         } else {
             // While the bar is on its way to another place, the level already follows the finger.
             fill.bounds.size = size
@@ -107,24 +115,29 @@ final class LevelBar {
     }
 
     /// Turns into the symbol, or back into the bar if it is nil.
-    func show(_ symbol: PlaybackSymbol?, at place: Place, animated: Bool, force: Bool = false) {
+    /// It has motions of its own, unless it has to stay together with something else.
+    func show(_ symbol: PlaybackSymbol?, at place: Place, animated: Bool, force: Bool = false, with other: Melting? = nil) {
         guard symbol != self.symbol || place != self.place || force else { return }
-        let old = animated ? outline(at: CACurrentMediaTime()) : nil
+        let now = CACurrentMediaTime(), old = target, shown = outline(at: now)
         let isNew = symbol != self.symbol || force, isBar = symbol == nil
         let isFolding = isBar != (self.symbol == nil)
-        motion = isBar ? .unfold : .fold
-        delay = isFolding && isBar ? Self.unfoldDelay : 0
+        // The thin bars of the pause symbol would disappear in a bounce.
+        let motion = other?.across ?? (isBar ? .unfold : .fold)
+        let delay = other.map { max($0.acrossStart - now, 0) } ?? (isFolding && isBar ? Self.unfoldDelay : 0)
         self.symbol = symbol
         self.place = place
-        movement = old.map { ($0, CACurrentMediaTime()) }
+        if !animated || other == nil || movements.last.map({ now - $0.start > 1 }) ?? true { movements = [] }
+        if animated {
+            movements.append(.init(from: movements.isEmpty ? shown : old, to: target, motion: motion, start: now + delay, swings: other != nil))
+        }
         withoutAnimation {
-            if let old {
-                move(from: old)
+            if animated {
+                move(from: now, for: motion.response * 1.5 + delay)
             } else {
                 shape.removeAllAnimations()
                 fill.removeAllAnimations()
             }
-            moveFill(with: animated ? motion : nil)
+            moveFill(with: animated ? motion : nil, since: other?.acrossStart)
             shape.path = target.path
             shape.lineWidth = target.line
             guard isNew else { return }
@@ -135,10 +148,9 @@ final class LevelBar {
 
     /// Hands over all steps at once. Core Animation can't work them out by itself: it would turn
     /// slanted edges like those of the play symbol into curves.
-    private func move(from old: Outline) {
-        let duration = motion.response * 1.5 + delay
+    private func move(from start: Double, for duration: Double) {
         let count = Int((duration * 60).rounded(.up))
-        let steps = (0...count).map { outline(from: old, after: duration * Double($0) / Double(count)) }
+        let steps = (0...count).map { outline(at: start + duration * Double($0) / Double(count)) }
         for (key, values) in [("path", steps.map(\.path) as [Any]), ("lineWidth", steps.map(\.line))] {
             let change = CAKeyframeAnimation(keyPath: key)
             change.values = values
@@ -147,14 +159,10 @@ final class LevelBar {
         }
     }
 
-    /// The thin bars of the pause symbol would disappear in a bounce.
-    private func outline(from old: Outline, after time: Double) -> Outline {
-        old.mixed(with: target, motion.progress(at: time - delay))
-    }
-
     /// What is on the screen, also in the middle of a movement.
     private func outline(at time: Double) -> Outline {
-        movement.map { outline(from: $0.from, after: time - $0.start) } ?? target
+        guard let first = movements.first else { return target }
+        return movements.reduce(first.from) { $0.moved(from: $1.from, to: $1.to, $1.progress(at: time)) }
     }
 
     private func fade(

@@ -1,0 +1,33 @@
+# The queue from the start: adding it in the Controls window, and Try
+notch 190 32
+wait .4
+open
+wait .8
+pointer on
+move tile:queue .6
+wait .4
+still tile
+press
+move pad:.5,.25 .7
+wait .2
+release
+wait .8
+still placed
+move try:-64 .5
+wait .1
+click
+wait 1.4
+option down
+touch .5 .4
+wait .5
+slide .5 .22 .7
+wait .4
+still practice
+slide .5 .4 .5
+wait .2
+lift
+wait .5
+option up
+wait 1.2
+esc
+wait 1

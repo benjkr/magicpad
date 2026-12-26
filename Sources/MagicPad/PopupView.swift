@@ -1,8 +1,7 @@
 import AppKit
 import MagicPadCore
 
-/// Everything on the popup: the cover, symbols, text and the bar. These are only layers. On something black, Core
-/// Animation moves them. On glass, they follow `Liquid`.
+/// Everything on the popup: the cover, symbols, text and the bar. These are only layers, which Core Animation moves.
 @MainActor
 final class PopupView: NSView {
     /// Something that is only there at times.
@@ -18,44 +17,29 @@ final class PopupView: NSView {
 
     /// What the popup cuts off at its edge.
     private final class Contents {
-        let layer = CALayer(), edge = CALayer()
-        /// Text, symbols and the bar. They come into focus once there is room for them.
+        let layer = CALayer(), edge: CALayer
+        /// Text, symbols and the bar.
         let inside = CALayer()
-        /// They come out from behind the cover, and not from below it.
-        private let shade = CAGradientLayer()
 
-        init(_ place: CGRect, blur: Any?) {
+        init(_ place: CGRect, edge: CALayer) {
+            self.edge = edge
             for layer in [layer, inside] {
                 layer.anchorPoint = .zero
                 layer.bounds = place
                 layer.position = place.origin
             }
-            edge.backgroundColor = .black
             layer.mask = edge
             layer.addSublayer(inside)
-            if let blur { inside.filters = [blur] }
-            shade.colors = [NSColor.clear.cgColor, NSColor.black.cgColor]
-            shade.startPoint = CGPoint(x: 0, y: 0.5)
-            shade.endPoint = CGPoint(x: 8 / place.width, y: 0.5)
-            shade.anchorPoint = .zero
-            shade.bounds.size = CGSize(width: place.width, height: place.height)
         }
 
-        /// `cover` is where the right edge of the cover is, if there is one.
-        func start(after cover: CGFloat?) {
-            guard let cover else { return inside.mask = nil }
-            if inside.mask == nil { inside.mask = shade }
-            shade.position = CGPoint(
-                x: cover + 2 - (inside.position.x - inside.bounds.minX), y: inside.bounds.minY)
-        }
     }
 
-    private let design: PopupDesign
     private let notch: CGSize
-    private let liquid: Liquid?
     private let black: NotchBody?
+    /// Instead of it where there is no notch.
+    private let melting: MeltingBody?
 
-    /// Holds everything, and fades and grows as a whole in the corner of the screen.
+    /// Holds everything, and fades as a whole.
     private let stage = CALayer()
     private let main: Contents
 
@@ -75,15 +59,19 @@ final class PopupView: NSView {
     /// Whatever arrives this early, like the name of the song, comes out of the notch with the rest.
     private var isEarly: Bool { CACurrentMediaTime() - openedAt < 0.3 }
 
-    /// `anchor` is where the layouts are measured from.
-    init(_ design: PopupDesign, notch: CGSize, size: CGSize, anchor: CGPoint, liquid: Liquid?) {
-        self.design = design
-        self.notch = notch
-        self.liquid = liquid
-        black = liquid == nil ? NotchBody(notch: notch) : nil
+    init(notch: Notch, size: CGSize) {
+        self.notch = notch.size
+        var closed = PopupLayout()
+        closed.body = notch.closed
+        closed.radius = 9
+        self.closed = closed
+        black = notch.isReal ? NotchBody(notch: notch.size) : nil
+        melting = !notch.isReal ? MeltingBody() : nil
         level = Element(bar.layer)
-        let place = CGRect(origin: CGPoint(x: -anchor.x, y: -anchor.y), size: size)
-        main = Contents(place, blur: liquid == nil ? nil : Self.blur())
+        // The layouts are measured from the middle of the upper edge.
+        let place = CGRect(origin: CGPoint(x: -size.width / 2, y: 0), size: size)
+        main = Contents(place, edge: melting?.mask ?? CALayer())
+        if melting == nil { main.edge.backgroundColor = .black }
         super.init(frame: CGRect(origin: .zero, size: size))
         let host = CALayer()
         layer = host
@@ -91,10 +79,10 @@ final class PopupView: NSView {
 
         host.addSublayer(stage)
         stage.bounds = place
-        stage.anchorPoint = CGPoint(x: anchor.x / size.width, y: anchor.y / size.height)
-        stage.position = anchor
+        stage.anchorPoint = CGPoint(x: 0.5, y: 0)
+        stage.position = CGPoint(x: size.width / 2, y: 0)
         stage.opacity = 0
-        if let black { stage.addSublayer(black.back) }
+        if let back = black?.back ?? melting?.back { stage.addSublayer(back) }
         stage.addSublayer(main.layer)
         if let black {
             stage.addSublayer(black.rim)
@@ -102,6 +90,8 @@ final class PopupView: NSView {
             main.edge.anchorPoint = CGPoint(x: 0.5, y: 0)
             main.edge.maskedCorners = [.layerMinXMaxYCorner, .layerMaxXMaxYCorner]
         }
+
+        if let melting { stage.addSublayer(melting.rim) }
 
         for element in [glow, cover] { main.layer.insertSublayer(element.layer, below: main.inside) }
         for element in [level, icon, arrow, title, artist, value] { main.inside.addSublayer(element.layer) }
@@ -115,7 +105,6 @@ final class PopupView: NSView {
         picture.minificationFilter = .trilinear
         layout = closed
         updateColors()
-        liquid?.onStep = { [weak self] in self?.follow() }
     }
 
     required init?(coder: NSCoder) { nil }
@@ -123,11 +112,6 @@ final class PopupView: NSView {
     /// So that y goes down in the layers too.
     override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        updateColors()
-    }
 
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
@@ -141,7 +125,7 @@ final class PopupView: NSView {
 
     func show(_ new: PopupState, isSkip: Bool = false) {
         let old = state, isOpening = !isOpen
-        let next = design.layout(new, notch: notch)
+        let next = PopupLayout.of(new, notch: notch)
         state = new
         isOpen = true
         if isOpening { openedAt = CACurrentMediaTime() }
@@ -154,14 +138,13 @@ final class PopupView: NSView {
                 layout = next
                 draw(isOpening: isOpening)
                 arrange(
-                    isOpening ? (black == nil ? nil : .open) : black != nil && isEarly ? .open : Self.motion(to: new.status),
+                    isOpening || isEarly ? .open : Self.motion(to: new.status),
                     isOpening: isOpening)
             } else {
                 draw(isOpening: false)
             }
             if isSkip { nudge() }
         }
-        if !isOpening { react(from: old, to: new, isSkip: isSkip) }
     }
 
     /// Goes back to where it came from. Until that is over, it can turn around at any time.
@@ -169,16 +152,12 @@ final class PopupView: NSView {
         guard isOpen else { return }
         isOpen = false
         withoutAnimation {
-            if let liquid {
-                stage.fade(to: 0, for: 0.25)
-                zoom(to: 0.94, for: 0.25)
-                liquid.close()
-            }
+            if let melting { melt(melting) }
             guard let black else { return }
             if let place = layout.bar { bar.show(barSymbol, at: start(of: place), animated: true) }
             layout = closed
             black.move(to: layout.body, radius: layout.radius, with: .close)
-            main.edge.move(to: layout.body, radius: layout.radius, with: .close)
+            main.edge.move(to: NotchBody.reaching(layout.body), radius: layout.radius, with: .close)
             for element in elements where element.isShown {
                 if element !== level, element !== glow {
                     let place = start(of: element.layer.frame, isText: isText(element))
@@ -191,47 +170,56 @@ final class PopupView: NSView {
         }
     }
 
-    /// Hidden behind the notch.
-    private var closed: PopupLayout {
-        var layout = PopupLayout()
-        layout.body = CGRect(x: -notch.width / 2 + 4, y: 0, width: max(notch.width - 8, 0), height: max(notch.height - 3, 0))
-        layout.radius = 9
-        return layout
+    /// Without a notch, it becomes a drop with the cover in it, and then the edge takes that in.
+    private func melt(_ body: MeltingBody) {
+        let now = CACurrentMediaTime(), closing = Melting.closing(at: now)
+        body.move(to: .gone, closing)
+        if let place = layout.bar { bar.show(barSymbol, at: melted(place, y: place.bar.minY * 0.64), animated: true, with: closing) }
+        for element in elements where element.isShown {
+            element.isShown = false
+            if element !== level {
+                let place = melted(element, element.layer.frame)
+                // The cover is in the middle of the drop before the others are.
+                element.layer.move(
+                    to: place, radius: element === cover ? coverRadius(place.width) : nil, element === glow ? closing.straightDown : closing,
+                    sliding: element === cover ? Motion(response: 0.25, damping: 1) : nil)
+                if element === cover { fitPicture(place.size, closing.across, closing.acrossStart) }
+            }
+            if element === cover {
+                element.layer.fade(to: 0, for: 0.12, after: 0.14)
+            } else {
+                element.layer.fade(to: 0, for: element === glow ? 0.4 : isText(element) ? 0.1 : 0.14, element === glow ? .easeIn : .easeOut)
+            }
+        }
+        layout = closed
+        stage.fade(to: 0, for: 0.08, after: 0.36)
     }
+
+    /// Hidden behind the notch, or where that would be.
+    private let closed: PopupLayout
 
     private static func motion(to status: PopupState.Status) -> Motion {
         if case .level = status { return .unfold }
         return .fold
     }
 
-    /// Glass gives way to what the finger does.
-    private func react(from old: PopupState, to new: PopupState, isSkip: Bool) {
-        guard let liquid else { return }
-        switch new.status {
-        case .level:
-            // It bumps into the end.
-            guard case .level = old.status, old.level != new.level else { return }
-            if new.level >= 1 || new.level <= 0 { liquid.push(width: 190) }
-        case .playback: if new.status != old.status { liquid.push(height: -190) }
-        case .skip(let skip): if isSkip { liquid.push(x: skip == .next ? 260 : -260, width: 120) }
-        case .message: break
-        }
-    }
-
     // MARK: Moving
 
     private func arrange(_ motion: Motion?, isOpening: Bool) {
         if isOpening {
-            stage.fade(to: 1, for: liquid == nil ? 0 : 0.1)
-            if liquid != nil { zoom(to: 1, for: 0.1) }
+            stage.fade(to: 1, for: 0)
         }
+        let now = CACurrentMediaTime()
+        if isOpening { melting?.move(to: HangingShape(closed), .opening(at: now)) }
+        melting?.move(to: HangingShape(layout), motion.map { .together($0, at: now) })
         black?.move(to: layout.body, radius: layout.radius, with: motion)
-        if black != nil { main.edge.move(to: layout.body, radius: layout.radius, with: motion) }
+        if black != nil { main.edge.move(to: NotchBody.reaching(layout.body), radius: layout.radius, with: motion) }
 
         let delay = motion == nil ? 0 : isOpening ? 0.05 : 0.06
         // The cover comes out of the notch first, right where the text is then.
-        let textDelay = black != nil && isEarly ? 0.12 : delay
-        place(glow, at: layout.glows ? layout.body : nil, motion, after: 0, isOpening)
+        let textDelay = isEarly ? 0.12 : delay
+        // Wide enough for when the body goes a little too far.
+        place(glow, at: layout.glows ? layout.body.insetBy(dx: melting == nil ? 0 : -14, dy: 0) : nil, motion, after: 0, isOpening)
         place(cover, at: layout.cover.map(paused), motion, after: 0, isOpening)
         place(icon, at: layout.icon.flatMap { frame(of: icon, $0) }, motion, after: delay, isOpening)
         place(arrow, at: layout.arrow.flatMap { frame(of: arrow, $0) }, motion, after: delay, isOpening)
@@ -241,40 +229,15 @@ final class PopupView: NSView {
 
         if let place = layout.bar {
             let isHidden = !level.isShown && (level.layer.presentation()?.opacity ?? 0) < 0.03
-            let grows = black != nil && isEarly
-            if isHidden, grows { bar.show(barSymbol, at: start(of: place), animated: false) }
-            bar.show(barSymbol, at: place, animated: motion != nil && (!isHidden || grows))
+            if isHidden, isEarly { bar.show(barSymbol, at: melting == nil ? start(of: place) : melted(place, y: start(of: place).bar.minY + 15), animated: false) }
+            if melting != nil, isOpening || isHidden && isEarly {
+                bar.show(barSymbol, at: start(of: place), animated: true, with: .opening(at: openedAt))
+            }
+            bar.show(
+                barSymbol, at: place, animated: motion != nil && (!isHidden || isEarly),
+                with: isEarly && melting != nil ? motion.map { .together($0, at: isOpening || isHidden ? openedAt : now) } : nil)
         }
         place(level, at: layout.bar == nil ? nil : .zero, motion, after: 0, isOpening)
-
-        guard let liquid else { return }
-        liquid.coverSize.goal = isPaused ? 0.88 : 1
-        if isOpening { liquid.coverSize.value = 1 }
-        // Without a bounce, the edge never cuts off the symbol next to it.
-        liquid.go(to: layout.body, motion.map { Motion(response: $0.response, damping: 1) })
-    }
-
-    /// Lets everything go along with the glass.
-    private func follow() {
-        guard let liquid else { return }
-        withoutAnimation {
-            let frame = liquid.frame, place = main.inside.bounds.origin
-            main.edge.frame = frame
-            main.edge.cornerRadius = min(frame.width, frame.height) / 2
-            main.inside.position = CGPoint(x: place.x + liquid.shift, y: place.y)
-            main.inside.opacity = Float(liquid.reveal)
-            main.inside.setValue((1 - liquid.reveal) * 9, forKeyPath: "filters.blur.inputRadius")
-            guard let rest = layout.cover else { return main.start(after: nil) }
-            // Stays on the left.
-            let full = rest.width * min(frame.height / layout.body.height, 1.1)
-            let inset = max(min(rest.minX - layout.body.minX, (frame.width - full) / 2), 0)
-            let side = full * liquid.coverSize.value
-            cover.layer.move(
-                to: CGRect(x: frame.minX + inset + (full - side) / 2, y: frame.midY - side / 2, width: side, height: side),
-                radius: coverRadius(rest.width) * side / rest.width, with: nil)
-            fitPicture(CGSize(width: side, height: side), nil)
-            main.start(after: frame.minX + inset + full)
-        }
     }
 
     private func place(
@@ -283,21 +246,35 @@ final class PopupView: NSView {
         guard let frame else { return hide(element, for: motion == nil ? 0 : 0.1) }
         let layer = element.layer, isCover = element === cover
         let radius = isCover ? coverRadius(frame.width) : nil
-        // The glass takes it along.
-        let isCarried = liquid != nil && isCover
+        // What arrives a little later comes out with the rest.
+        var isMelting = melting != nil && isOpening
         if !element.isShown {
             // Unless it is still on its way back.
-            if !isCarried, (layer.presentation()?.opacity ?? 0) < 0.03 || motion == nil {
-                let start = element === glow || element === level || liquid != nil ? frame
+            if (layer.presentation()?.opacity ?? 0) < 0.03 || motion == nil {
+                let start = element === level ? frame
+                    : melting != nil && isEarly ? melted(element, frame)
+                    : element === glow ? frame
                     : isEarly ? start(of: frame, isText: isText(element))
                     : frame.offsetBy(dx: 0, dy: -5)
-                layer.move(to: start, radius: radius, with: nil)
+                layer.move(to: start, radius: isCover ? coverRadius(start.width) : nil, with: nil)
                 if isCover { fitPicture(start.size, nil) }
+                if melting != nil, isEarly { isMelting = true }
             }
             layer.fade(to: 1, for: motion == nil ? 0 : isCover ? 0.12 : 0.16, after: delay)
         }
         element.isShown = true
-        guard !isCarried else { return }
+        if isMelting {
+            // To where it would come out of a notch, and from there on just like it does there.
+            let opening = Melting.opening(at: openedAt), start = element === glow
+                ? CGRect(x: frame.minX, y: 0, width: frame.width, height: closed.body.height) : start(of: frame, isText: isText(element))
+            layer.move(to: start, radius: isCover ? coverRadius(start.width) : nil, element === glow ? opening.straightDown : opening)
+            layer.move(to: frame, radius: radius, with: motion, since: openedAt)
+            if isCover {
+                fitPicture(start.size, opening.across, openedAt)
+                fitPicture(frame.size, motion, openedAt)
+            }
+            return
+        }
         // Text moves, but it is never stretched.
         if isText(element) { layer.bounds.size = frame.size }
         layer.move(to: frame, radius: radius, with: motion)
@@ -316,8 +293,8 @@ final class PopupView: NSView {
         (side * 0.24).rounded()
     }
 
-    private func fitPicture(_ size: CGSize, _ motion: Motion?) {
-        picture.move(to: CGRect(origin: .zero, size: size), with: motion)
+    private func fitPicture(_ size: CGSize, _ motion: Motion?, _ start: Double? = nil) {
+        picture.move(to: CGRect(origin: .zero, size: size), with: motion, since: start)
     }
 
     /// Where something comes from: the notch.
@@ -327,6 +304,23 @@ final class PopupView: NSView {
         return CGRect(
             x: min(max(frame.midX, -inside), inside) - size.width / 2,
             y: min(frame.midY, notch.height / 2) - size.height / 2, width: size.width, height: size.height)
+    }
+
+    /// Where something is in the drop that a popup becomes without a notch: the cover in its middle, and the rest folded up.
+    private func melted(_ element: Element, _ frame: CGRect) -> CGRect {
+        if element === glow { return CGRect(x: frame.minX, y: -6, width: frame.width, height: 4) }
+        if element === cover { return CGRect(x: -11, y: -12, width: 22, height: 22) }
+        let size = CGSize(width: frame.width * 0.4, height: frame.height * 0.4)
+        // Next to the cover, and not on it.
+        let isNextToCover = layout.cover != nil && (element === title || element === artist)
+        return CGRect(
+            x: isNextToCover ? 44 : frame.midX * 0.08 - size.width / 2, y: element === artist ? 2 : -6, width: size.width, height: size.height)
+    }
+
+    private func melted(_ place: LevelBar.Place, y: CGFloat) -> LevelBar.Place {
+        LevelBar.Place(
+            bar: CGRect(x: -16, y: y, width: 32, height: place.bar.height * 0.6),
+            symbol: CGPoint(x: 0, y: place.symbol.y * 0.5), scale: place.scale * 0.4)
     }
 
     /// The bar comes from the notch too, and stays as far above the bottom edge as it is later.
@@ -354,7 +348,7 @@ final class PopupView: NSView {
 
     /// Like in Apple's Music, the cover is a little smaller while it is paused.
     private func paused(_ frame: CGRect) -> CGRect {
-        isPaused && liquid == nil ? frame.insetBy(dx: frame.width * 0.06, dy: frame.height * 0.06) : frame
+        isPaused ? frame.insetBy(dx: frame.width * 0.06, dy: frame.height * 0.06) : frame
     }
 
     /// The arrow gives a push into its direction.
@@ -370,41 +364,14 @@ final class PopupView: NSView {
         arrow.layer.add(nudge, forKey: "nudge")
     }
 
-    private func zoom(to scale: CGFloat, for duration: Double) {
-        let change = CABasicAnimation(keyPath: "transform.scale")
-        change.fromValue = stage.presentation()?.value(forKeyPath: "transform.scale") ?? (scale == 1 ? 0.94 : 1)
-        change.toValue = scale
-        change.duration = duration
-        change.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        stage.transform = CATransform3DMakeScale(scale, scale, 1)
-        stage.add(change, forKey: "zoom")
-    }
-
-    /// The same private filter as in `LiveBlur`. Without it, things only fade.
-    private static func blur() -> Any? {
-        let make = NSSelectorFromString("filterWithType:")
-        guard let type = NSClassFromString("CAFilter") as? NSObject.Type, type.responds(to: make),
-              let filter = type.perform(make, with: "gaussianBlur")?.takeUnretainedValue() as? NSObject
-        else { return nil }
-        filter.setValue("blur", forKey: "name")
-        filter.setValue(0, forKey: "inputRadius")
-        return filter
-    }
-
     // MARK: Drawing
-
-    private var isDark: Bool {
-        liquid == nil || effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-    }
 
     private var scale: CGFloat { window?.backingScaleFactor ?? 2 }
 
     private func updateColors() {
-        let color = isDark ? NSColor.white : .black
         withoutAnimation {
-            // Glass washes out the standard label color, which makes the level hard to see.
-            bar.color(color.cgColor, scale: scale)
-            cover.layer.borderColor = NSColor.white.withAlphaComponent(liquid == nil ? 0.14 : 0.3).cgColor
+            bar.color(.white, scale: scale)
+            cover.layer.borderColor = NSColor.white.withAlphaComponent(0.14).cgColor
             draw(isOpening: true)
         }
     }
@@ -455,7 +422,7 @@ final class PopupView: NSView {
     private func draw(
         _ element: Element, _ contents: [AnyHashable], isOpening: Bool, _ make: (NSColor, CGFloat) -> CGImage?
     ) {
-        let drawn = AnyHashable(contents + [isDark, scale])
+        let drawn = AnyHashable(contents + [scale])
         guard element.drawn != drawn else { return }
         element.drawn = drawn
         if element.isShown, !isOpening {
@@ -463,7 +430,7 @@ final class PopupView: NSView {
             fade.duration = 0.2
             element.layer.add(fade, forKey: "text")
         }
-        element.layer.contents = make(isDark ? .white : .black, scale)
+        element.layer.contents = make(.white, scale)
     }
 
     /// On whole pixels, so that it is sharp.
@@ -479,7 +446,7 @@ final class PopupView: NSView {
 
 /// Symbols and text as pictures for layers, in a single color.
 @MainActor
-private enum Picture {
+enum Picture {
     static func symbol(_ name: String, _ amount: Double, size: CGFloat, color: NSColor, scale: CGFloat) -> CGImage? {
         let look = NSImage.SymbolConfiguration(pointSize: size, weight: .medium)
         guard let image = NSImage(systemSymbolName: name, variableValue: amount, accessibilityDescription: nil)?
@@ -509,5 +476,11 @@ private enum Picture {
         color.setFill()
         CGRect(x: 0, y: 0, width: CGFloat(width) / scale, height: CGFloat(height) / scale).fill(using: .sourceIn)
         return context.makeImage()
+    }
+}
+
+private extension HangingShape {
+    init(_ layout: PopupLayout) {
+        self.init(half: layout.body.width / 2, height: layout.body.maxY, radius: layout.radius, flare: 8)
     }
 }

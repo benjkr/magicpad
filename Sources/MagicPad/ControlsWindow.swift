@@ -284,6 +284,8 @@ final class TrackpadModel: ObservableObject {
         case swiping(ControlKind, Skip?)
         /// Whether it has chosen something.
         case choosing(ControlKind, Bool)
+        /// Nil until the finger moves.
+        case browsing(ControlKind, ListPlace?)
         case pressing(ControlKind)
     }
 
@@ -377,6 +379,7 @@ final class TrackpadModel: ObservableObject {
             case .slide(let level): return .sliding(slide.kind, percent: Int((level * 100).rounded()))
             case .swipe(let skip): return .swiping(slide.kind, skip)
             case .choose(let choice): return .choosing(slide.kind, choice != nil)
+            case .list(let place): return .browsing(slide.kind, place)
             case .press: return .pressing(slide.kind)
             case nil: return .sliding(slide.kind, percent: nil)
             }
@@ -397,7 +400,7 @@ final class TrackpadModel: ObservableObject {
     }
 
     private func axis(of kind: ControlKind) -> PadAxis {
-        items.first { $0.kind == kind }?.area.axis ?? .across
+        items.first { $0.kind == kind }?.area.axis ?? Control(kind, x: 0.5, y: 0.5).axis
     }
 
     var guidance: (title: String, detail: String) {
@@ -413,6 +416,14 @@ final class TrackpadModel: ObservableObject {
         case .choosing(let kind, true): return (kind.title, "Lift and slide again to go on. Let go of the key to stay there.")
         case .choosing(let kind, false):
             return (kind.gesture.instruction(axis(of: kind)), kind.hint(axis(of: kind)))
+        case .browsing(let kind, let place):
+            guard let place else { return (kind.gesture.instruction(.upright), kind.hint(.upright)) }
+            switch place.hold {
+            case .moving: return ("Move It", "Up or down, and lift your finger to put it there.")
+            case .removing: return ("Throw It Away", "Lift your finger on the left to remove it.")
+            case .done: return (kind.title, "Slide again to go on. Let go of the key to finish.")
+            case .nothing: return (kind.title, "Let go of the key to play it. Right takes it out, left throws it away.")
+            }
         case .pressing(let kind): return (kind.title, "Lift your finger to do it.")
         default: break
         }
@@ -456,7 +467,7 @@ private extension GestureKind {
 
     var verb: String {
         switch self {
-        case .slide, .choose: return "Slide"
+        case .slide, .choose, .list: return "Slide"
         case .swipe: return "Swipe"
         case .press: return "Press"
         }

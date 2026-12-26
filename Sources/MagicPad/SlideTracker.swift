@@ -26,6 +26,13 @@ final class SlideTracker: @unchecked Sendable {
         /// A slide that can't change anything.
         case missing(ControlKind)
         case skipped(ControlKind, Skip)
+        /// The queue that the finger goes through, when it comes down or a moment later.
+        case opened(SongList)
+        case went(ListPlace)
+        /// The finger lifted and did this to that queue, which stays open.
+        case did(ListAction)
+        /// The queue closed, and this is what happened to it with that. Nil if nothing.
+        case finished(ListAction?)
         /// The finger lifted, but the control stays open. See `ControlBoard`.
         case lifted(wasTap: Bool)
         /// The control closed.
@@ -60,6 +67,9 @@ final class SlideTracker: @unchecked Sendable {
     private var levelControl: LevelControl?
     /// What the finger goes through, or nil if it isn't for choosing.
     private var choices: AppSwitcher?
+    /// The same for the queue. The songs are nil also while they aren't known.
+    private var isQueue = false
+    private var songs: SongList?
     private var saidMissing = false
     private var level: Double?
     private var lastSetLevel: Double?
@@ -133,6 +143,9 @@ final class SlideTracker: @unchecked Sendable {
             if open != kind {
                 choices = ControlActions.choices(of: kind)
                 choices?.begin { [weak self] _ in self?.listed() }
+                isQueue = kind.gesture == .list
+                songs = nil
+                if isQueue { SongQueue.shared.begin() }
             }
             levelControl = ControlActions.level(of: kind)
             guard let control = levelControl else { return 0 }
@@ -141,7 +154,7 @@ final class SlideTracker: @unchecked Sendable {
             send { $0.events.append(.found(kind, level)) }
             return level ?? 0
         } count: {
-            choices?.count ?? 0
+            isQueue ? countSongs() : choices?.count ?? 0
         } parts: {
             choices?.windows(at: $0).map { Parts(count: $0.all.count, first: $0.chosen) } ?? .none
         }
@@ -166,6 +179,18 @@ final class SlideTracker: @unchecked Sendable {
             case .chosePart(let choice):
                 guard let window = choices?.go(toWindow: choice.index, at: board.reach?.choice.index ?? 0) else { break }
                 if debug { print("window: \(choice.index) \(window.title)") }
+            case .finished(let action):
+                if debug { print("queue: \(action)") }
+                if let songs {
+                    SongQueue.shared.perform(action, on: songs)
+                    self.songs = songs.after(action)
+                }
+                guard board.kind != nil else {
+                    end(action)
+                    break
+                }
+                settle()
+                send { $0.events += [.did(action), .lifted(wasTap: false)] }
             case .lifted(let wasTap):
                 settle()
                 send { $0.events.append(.lifted(wasTap: wasTap)) }
@@ -174,8 +199,13 @@ final class SlideTracker: @unchecked Sendable {
             }
         }
         reportReach()
-        if let kind = board.kind, [.slide, .choose].contains(kind.gesture), board.isMoving, levelControl == nil,
-            choices == nil || choices?.count == 1 && choices?.windows(at: 0) == nil, !saidMissing {
+        if let place = board.listPlace, songs != nil {
+            send {
+                if case .went = $0.events.last { $0.events.removeLast() }
+                $0.events.append(.went(place))
+            }
+        }
+        if let kind = board.kind, board.isMoving, !saidMissing, isMissing(kind) {
             saidMissing = true
             send { $0.events.append(.missing(kind)) }
         }
@@ -213,6 +243,24 @@ final class SlideTracker: @unchecked Sendable {
             }
             $0.events.append(.reached(entries, reach, windows, part))
         }
+    }
+
+    /// Whether there is nothing that this control could change or go through.
+    private func isMissing(_ kind: ControlKind) -> Bool {
+        switch kind.gesture {
+        case .slide: return levelControl == nil
+        case .choose: return choices == nil || choices?.count == 1 && choices?.windows(at: 0) == nil
+        case .list: return songs == nil && !SongQueue.shared.isAsking
+        default: return false
+        }
+    }
+
+    /// How many songs there are, or 0 if nothing comes next. This is only asked until a finger moves. From then on, it stays the same list.
+    private func countSongs() -> Int {
+        let new = SongQueue.shared.list.flatMap { $0.songs.count > 1 ? $0 : nil }
+        if let new, new != songs { send { $0.events.append(.opened(new)) } }
+        songs = new
+        return new?.songs.count ?? 0
     }
 
     private func change(_ kind: ControlKind, to level: Double, with control: LevelControl) {
@@ -260,12 +308,15 @@ final class SlideTracker: @unchecked Sendable {
         level = nil
     }
 
-    private func end() {
+    private func end(_ action: ListAction? = nil) {
         settle()
         levelControl = nil
         choices?.end()
         choices = nil
+        let hadSongs = songs != nil
+        songs = nil
         send {
+            if hadSongs { $0.events.append(.finished(action)) }
             $0.events.append(.ended)
             $0.slide = nil
         }

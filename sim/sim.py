@@ -66,6 +66,7 @@ STEPS = """Settings, before the first step:
   empty                          nothing on the trackpad
   level <kind> <0-1>             paused                            nothing is playing
   notch <width> <height>         a screen with a notch, like 190 32
+  nospotify                      no songs in the queue
   apps <name> ...                for Switch Apps, with _ for a space
   undecided                      nobody has asked about windows in Switch Apps yet, and macOS allows nothing
 Steps, one after another:

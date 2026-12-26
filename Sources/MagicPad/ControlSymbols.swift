@@ -19,6 +19,7 @@ extension ControlKind {
         case .position: return .system("slider.horizontal.below.rectangle")
         case .songs: return .previousAndNext
         case .apps: return .system("square.on.square")
+        case .queue: return .system("music.note.list")
         case .soundOutput: return .system("hifispeaker.fill")
         case .playPause: return .system("playpause.fill")
         case .mute: return .system("speaker.slash.fill")

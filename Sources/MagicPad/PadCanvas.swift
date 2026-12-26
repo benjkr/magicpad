@@ -180,7 +180,7 @@ final class CanvasView: NSView {
 
     /// The control whose switch is there. Only the one under the pointer shows it.
     private func turnButton(at point: CGPoint) -> ControlItem? {
-        guard let kind = model.pointed.value, kind.gesture != .press,
+        guard let kind = model.pointed.value, kind.canTurn,
             let item = model.items.first(where: { $0.kind == kind && $0.isPlaced && $0.look.value.tile == nil })
         else { return nil }
         return TurnButton.contains(point, on: item.look.value.frame(in: size, scale: 1)) ? item : nil

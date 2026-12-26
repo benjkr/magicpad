@@ -33,6 +33,8 @@ public enum ControlKind: String, CaseIterable, Sendable {
     case volume, brightness, keyboardLight, microphone, nightShift, position
     // Swipes and choices
     case songs, apps, soundOutput
+    // Lists
+    case queue
     // Buttons
     case playPause, mute, muteMicrophone, darkMode, keepAwake, lockScreen, displayOff, missionControl,
         showDesktop, screenshot
@@ -43,6 +45,7 @@ public enum ControlKind: String, CaseIterable, Sendable {
         case .volume, .brightness, .keyboardLight, .microphone, .nightShift, .position: return .slide
         case .songs, .soundOutput: return .swipe
         case .apps: return .choose
+        case .queue: return .list
         default: return .press
         }
     }
@@ -55,6 +58,12 @@ public enum ControlKind: String, CaseIterable, Sendable {
         }
     }
 
+    /// The way a finger always moves on it, whatever its shape. A list goes up and down on the screen too.
+    var fixedAxis: PadAxis? { gesture == .list ? .upright : nil }
+
+    /// Whether it can be used up and down as well as left and right.
+    public var canTurn: Bool { gesture != .press && fixedAxis == nil }
+
     /// As in the menus of a Mac.
     public var title: String {
         switch self {
@@ -66,6 +75,7 @@ public enum ControlKind: String, CaseIterable, Sendable {
         case .position: return "Scrubber"
         case .songs: return "Songs"
         case .apps: return "Switch Apps"
+        case .queue: return "Queue"
         case .soundOutput: return "Sound Output"
         case .playPause: return "Play or Pause"
         case .mute: return "Mute Sound"
@@ -92,6 +102,7 @@ public enum ControlKind: String, CaseIterable, Sendable {
         case .position: return "\(more) is later in the song or video. Press once to play or pause."
         case .songs: return "\(more) for the next song, \(less) for the previous one."
         case .apps: return "\(more) goes to the app you used last, \(less) to the oldest one."
+        case .queue: return "Goes through the songs that Spotify plays next. Let go of the key to play one."
         case .soundOutput: return "\(more) for the next speakers or headphones, \(less) for the previous ones."
         case .playPause: return "Plays or pauses whatever is playing."
         case .mute: return "Turns the sound off or back on."
@@ -111,6 +122,7 @@ public enum ControlKind: String, CaseIterable, Sendable {
         switch gesture {
         case .slide, .choose: return PadArea.Size(width: 0.5, height: 0.2)
         case .swipe: return PadArea.Size(width: 0.4, height: 0.22)
+        case .list: return PadArea.Size(width: 0.26, height: 0.44)
         case .press: return PadArea.Size(width: 0.17, height: 0.24)
         }
     }
@@ -127,7 +139,7 @@ public struct Control: Equatable, Sendable {
 
     public init(_ kind: ControlKind, area: PadArea) {
         self.kind = kind
-        self.area = area
+        self.area = kind.fixedAxis.map(area.facing) ?? area
     }
 
     /// A new one with its center at this point, which can also be outside the trackpad.
@@ -159,6 +171,7 @@ public struct Control: Equatable, Sendable {
     /// The same one, used up and down instead of left and right, or the other way around. It stays where it is, unless
     /// it is too low for that and has to grow. Nil if there is no room to.
     public func turned(around others: [PadArea]) -> Control? {
+        guard kind.canTurn else { return nil }
         let turned = Control(kind, area: area.turned), size = area.size, min = turned.minSize
         if size.width >= min.width - 1e-9, size.height >= min.height - 1e-9 { return turned }
         let larger = PadArea.Size(width: max(size.width, min.width), height: max(size.height, min.height))

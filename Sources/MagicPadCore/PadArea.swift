@@ -67,6 +67,13 @@ public struct PadArea: Equatable, Sendable {
         return area
     }
 
+    /// The same place with fingers moving this way.
+    func facing(_ axis: PadAxis) -> PadArea {
+        var area = self
+        area.turnedTo = axis == shapeAxis ? nil : axis
+        return area
+    }
+
     /// With the same center, or as near to it as the trackpad allows.
     func resized(to size: Size) -> PadArea {
         var area = PadArea(x: (left + right) / 2, y: (bottom + top) / 2, size: size)

@@ -41,6 +41,8 @@ public struct ControlBoard {
     public func rest(count: Int) -> Reach? { (active?.gesture as? ChooseGesture)?.rest(count: count) }
     /// The same among the parts of what is chosen, if the finger went up to them.
     public var partReach: Reach? { (active?.gesture as? ChooseGesture)?.partReach }
+    /// Only for controls that go through a long list.
+    public var listPlace: ListPlace? { (active?.gesture as? ListGesture)?.place }
 
     /// Whether a finger slides, rather than just touching.
     public var isMoving: Bool { active.map { !$0.gesture.canBeInterrupted } ?? false }

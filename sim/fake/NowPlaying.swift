@@ -63,7 +63,7 @@ final class NowPlaying: @unchecked Sendable {
     // MARK: Pictures
 
     /// Mixes the colors from all over the picture, until no shapes are left.
-    private static func glow(of image: CGImage) -> CGImage? {
+    static func glow(of image: CGImage) -> CGImage? {
         let side = 8, width = 96, height = 48
         guard let few = context(side, side), let many = context(width, height, isClear: true) else { return nil }
         few.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))

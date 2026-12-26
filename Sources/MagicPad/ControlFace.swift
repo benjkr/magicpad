@@ -3,7 +3,7 @@ import MagicPadCore
 import SwiftUI
 
 /// The symbol of a control on something that shows how to use it: the knob of a slider, the top one of a stack of cards to
-/// swipe through, one of the parts of a divided slider, or a key to press. As large as its plate.
+/// swipe through, one of the parts of a divided slider, a row of a list, or a key to press. As large as its plate.
 struct ControlFace: View {
     let kind: ControlKind
     let axis: PadAxis
@@ -35,6 +35,7 @@ struct ControlFace: View {
             case .slide: slider.animation(isSliding || isStill ? nil : .spring(response: 0.35, dampingFraction: 0.85), value: level)
             case .swipe: cards.animation(isStill ? nil : .spring(response: 0.45, dampingFraction: 0.78), value: turns)
             case .choose: parts.animation(isStill ? nil : .spring(response: 0.25, dampingFraction: 0.8), value: choice)
+            case .list: rows.animation(isStill ? nil : .spring(response: 0.25, dampingFraction: 0.8), value: choice)
             case .press: key
             }
         }
@@ -140,6 +141,38 @@ struct ControlFace: View {
             .frame(width: track.knob, height: track.knob)
             .scaleEffect(choice == nil ? 1 : Self.held)
             .offset(isAcross ? CGSize(width: place, height: 0) : CGSize(width: 0, height: -place))
+        }
+    }
+
+    // MARK: Rows
+
+    /// A list, with the row that stands out at the finger. At rest that is the first one.
+    private var rows: some View {
+        let count = 6, current = choice.map { $0.count - 1 - $0.index } ?? 0
+        let width = min(size.width - 28 * scale, 150 * scale), height = min(34 * scale, size.height * 0.24)
+        // Clear of the grips.
+        let step = max(size.height - 30 * scale - height, 0) / CGFloat(count - 1)
+        let place = { (row: Int) in (CGFloat(row) - CGFloat(count - 1) / 2) * step }
+        let shape = RoundedRectangle(cornerRadius: height * 0.3, style: .continuous)
+        return ZStack {
+            ForEach(0..<count, id: \.self) { row in
+                HStack(spacing: 6 * scale) {
+                    RoundedRectangle(cornerRadius: 2.5 * scale, style: .continuous).frame(width: 10 * scale, height: 10 * scale)
+                    Capsule().frame(height: 4 * scale)
+                }
+                .foregroundStyle(ink.opacity(0.35))
+                .frame(width: width * 0.82)
+                .offset(y: place(row))
+                // Not under the one that stands out, which is of glass.
+                .opacity(abs(place(row) - place(current)) < height / 2 + 7 * scale ? 0 : 1)
+            }
+            ZStack {
+                Raised(shape: shape, scale: scale, isWhite: isWhite)
+                symbol(in: height * 1.15)
+            }
+            .frame(width: width, height: height)
+            .scaleEffect(choice == nil ? 1 : 1.05)
+            .offset(y: place(current))
         }
     }
 

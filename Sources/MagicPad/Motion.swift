@@ -19,6 +19,13 @@ struct Motion {
         return 1 - (1 + turns) * exp(-turns)
     }
 
+    /// The same with going too far.
+    func swing(at time: Double) -> Double {
+        guard damping < 1 else { return progress(at: time) }
+        let turns = max(0, time) * 2 * .pi / response, share = (1 - damping * damping).squareRoot()
+        return 1 - exp(-damping * turns) * (cos(share * turns) + damping / share * sin(share * turns))
+    }
+
     fileprivate func spring(_ key: String, _ distance: NSValue, _ nothing: NSValue) -> CAAnimation {
         let spring = CASpringAnimation(keyPath: key)
         let speed = 2 * .pi / response
@@ -38,7 +45,8 @@ extension CALayer {
 
     /// Goes to another place, without a motion at once. Movements add up: one that starts during another goes on from
     /// where the layer is just then, with the speed it has. Only call this without animations.
-    func move(to frame: CGRect, radius: CGFloat? = nil, with motion: Motion?) {
+    /// `start` is for something that joins a movement that began earlier.
+    func move(to frame: CGRect, radius: CGFloat? = nil, with motion: Motion?, since start: Double? = nil) {
         let old = (position: position, size: bounds.size, radius: cornerRadius)
         position = CGPoint(
             x: frame.minX + anchorPoint.x * frame.width, y: frame.minY + anchorPoint.y * frame.height)
@@ -47,10 +55,26 @@ extension CALayer {
         guard let motion else { return stopMoving() }
         let way = CGPoint(x: old.position.x - position.x, y: old.position.y - position.y)
         let growth = CGSize(width: old.size.width - frame.width, height: old.size.height - frame.height)
-        if way != .zero { add(motion, "position", NSValue(point: way), NSValue(point: .zero)) }
-        if growth != .zero { add(motion, "bounds.size", NSValue(size: growth), NSValue(size: .zero)) }
+        if way != .zero { add(motion, "position", NSValue(point: way), NSValue(point: .zero), start) }
+        if growth != .zero { add(motion, "bounds.size", NSValue(size: growth), NSValue(size: .zero), start) }
         if old.radius != cornerRadius {
-            add(motion, "cornerRadius", NSNumber(value: Double(old.radius - cornerRadius)), NSNumber(value: 0))
+            add(motion, "cornerRadius", NSNumber(value: Double(old.radius - cornerRadius)), NSNumber(value: 0), start)
+        }
+    }
+
+    /// The same where there is no notch: to the sides and down by different springs.
+    /// `sliding` is how it goes to the side, if it isn't like the rest.
+    func move(to frame: CGRect, radius: CGFloat? = nil, _ melting: Melting, sliding: Motion? = nil) {
+        let old = (position: position, size: bounds.size, radius: cornerRadius), motion = melting.across, start = melting.acrossStart
+        position = CGPoint(x: frame.minX + anchorPoint.x * frame.width, y: frame.minY + anchorPoint.y * frame.height)
+        bounds.size = frame.size
+        if let radius { cornerRadius = radius }
+        let growth = CGSize(width: old.size.width - frame.width, height: old.size.height - frame.height)
+        add(sliding ?? motion, "position", NSValue(point: CGPoint(x: old.position.x - position.x, y: 0)), NSValue(point: .zero), start)
+        add(melting.down, "position", NSValue(point: CGPoint(x: 0, y: old.position.y - position.y)), NSValue(point: .zero), melting.downStart)
+        if growth != .zero { add(motion, "bounds.size", NSValue(size: growth), NSValue(size: .zero), start) }
+        if old.radius != cornerRadius {
+            add(motion, "cornerRadius", NSNumber(value: Double(old.radius - cornerRadius)), NSNumber(value: 0), start)
         }
     }
 
@@ -58,9 +82,14 @@ extension CALayer {
         for key in animationKeys() ?? [] where key.hasPrefix(Self.moves) { removeAnimation(forKey: key) }
     }
 
-    private func add(_ motion: Motion, _ key: String, _ distance: NSValue, _ nothing: NSValue) {
+    private func add(_ motion: Motion, _ key: String, _ distance: NSValue, _ nothing: NSValue, _ start: Double?) {
         // A name of its own, so that it doesn't replace one that is still going on.
-        add(motion.spring(key, distance, nothing), forKey: Self.moves + UUID().uuidString)
+        let spring = motion.spring(key, distance, nothing)
+        if let start {
+            spring.beginTime = convertTime(start, from: nil)
+            spring.fillMode = .backwards
+        }
+        add(spring, forKey: Self.moves + UUID().uuidString)
     }
 
     /// Only call this without animations.
