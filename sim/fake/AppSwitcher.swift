@@ -33,6 +33,7 @@ final class AppSwitcher: @unchecked Sendable {
     private var chosen: Int?
     var count: Int { entries.count }
     var showsWindows = true
+    private var hasWindows: Bool { showsWindows && AppWindows.isAllowed }
     @MainActor var onPicture: ((UInt32, CGImage) -> Void)?
     @MainActor var onWindowCount: (() -> Void)?
 
@@ -65,9 +66,9 @@ final class AppSwitcher: @unchecked Sendable {
         windows[entries[index].app.id]?.chosen = window
         return list.all[window]
     }
-    func windows(at index: Int) -> Windows? { entries.indices.contains(index) ? windows[entries[index].app.id] : nil }
-    func windowCount(of app: pid_t) -> Int { windows[app]?.all.count ?? 1 }
-    func picture(of window: UInt32) -> CGImage? { pictures[window] }
+    func windows(at index: Int) -> Windows? { hasWindows && entries.indices.contains(index) ? windows[entries[index].app.id] : nil }
+    func windowCount(of app: pid_t) -> Int { hasWindows ? windows[app]?.all.count ?? 1 : 1 }
+    func picture(of window: UInt32) -> CGImage? { Permission.screenRecording.state == .allowed ? pictures[window] : nil }
     func takePictures(at index: Int) {}
     func end() {
         if let chosen { apps.insert(apps.remove(at: chosen), at: 0) }

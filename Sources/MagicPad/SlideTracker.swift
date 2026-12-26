@@ -20,10 +20,8 @@ final class SlideTracker: @unchecked Sendable {
         /// The level when a finger touched a slider, or nil when this Mac can't change it.
         case found(ControlKind, Double?)
         case changed(ControlKind, Double)
-        /// The apps that the finger can go through, before it does.
-        case listed([AppSwitcher.Entry])
-        /// Where the finger is in that row, the windows of the app there if it has several, and where the finger is
-        /// among them if it went up to them.
+        /// Where the finger is in the row of apps, also while it only rests, the windows of the app there if it has
+        /// several, and where the finger is among them if it went up to them.
         case reached([AppSwitcher.Entry], Reach, AppSwitcher.Windows?, Reach?)
         /// A slide that can't change anything.
         case missing(ControlKind)
@@ -113,7 +111,7 @@ final class SlideTracker: @unchecked Sendable {
             // Before asking for the level, which takes a moment, so that the pointer stops at once.
             send { $0.events.append(.began(kind)) }
             choices = ControlActions.choices(of: kind)
-            choices?.begin { [weak self] in self?.list($0) }
+            choices?.begin { [weak self] _ in self?.listed() }
             levelControl = ControlActions.level(of: kind)
             guard let control = levelControl else { return 0 }
             let level = control.begin()
@@ -150,19 +148,7 @@ final class SlideTracker: @unchecked Sendable {
                 end(wasTap: wasTap)
             }
         }
-        if var reach = board.reach, let entries = choices?.entries, reach.choice.count == entries.count {
-            let windows = choices?.windows(at: reach.choice.index)
-            if windows != nil { choices?.takePictures(at: reach.choice.index) }
-            var part = board.partReach
-            send {
-                if case .reached(_, let last, _, let lastPart) = $0.events.last {
-                    reach.past += last.past
-                    part?.past += lastPart?.past ?? 0
-                    $0.events.removeLast()
-                }
-                $0.events.append(.reached(entries, reach, windows, part))
-            }
-        }
+        reportReach()
         if let kind = board.kind, [.slide, .choose].contains(kind.gesture), board.isMoving, levelControl == nil,
             choices == nil || choices?.count == 1 && choices?.windows(at: 0) == nil, !saidMissing {
             saidMissing = true
@@ -182,11 +168,25 @@ final class SlideTracker: @unchecked Sendable {
         }
     }
 
-    /// The popup gets ready while the finger still rests.
-    private func list(_ entries: [AppSwitcher.Entry]) {
-        lock.withLock {
-            guard choices != nil else { return }
-            send { $0.events.append(.listed(entries)) }
+    /// The popup doesn't wait for the finger to move, or for the next report about it.
+    private func listed() { lock.withLock { reportReach() } }
+
+    /// Only call this with the lock.
+    private func reportReach() {
+        guard let entries = choices?.entries, var reach = board.reach ?? board.rest(count: entries.count),
+              reach.choice.count == entries.count else { return }
+        let windows = choices?.windows(at: reach.choice.index)
+        // An app that is alone and has one window leaves nothing to choose.
+        guard entries.count > 1 || windows != nil else { return }
+        if windows != nil { choices?.takePictures(at: reach.choice.index) }
+        var part = board.partReach
+        send {
+            if case .reached(_, let last, _, let lastPart) = $0.events.last {
+                reach.past += last.past
+                part?.past += lastPart?.past ?? 0
+                $0.events.removeLast()
+            }
+            $0.events.append(.reached(entries, reach, windows, part))
         }
     }
 

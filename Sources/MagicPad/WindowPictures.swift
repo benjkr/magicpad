@@ -15,9 +15,6 @@ enum WindowPictures {
 
     static var isAllowed: Bool { CGPreflightScreenCaptureAccess() }
 
-    /// macOS only shows its question the first time.
-    static func askForPermission() { CGRequestScreenCaptureAccess() }
-
     /// Takes a few milliseconds, also for windows below others. Apple's own way for this takes far longer. Nil if there
     /// is no picture.
     static func picture(of window: UInt32, fitting size: CGSize) -> CGImage? {

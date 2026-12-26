@@ -66,16 +66,45 @@ final class ChooseGestureTests: XCTestCase {
         XCTAssertNil(gesture.reach)
     }
 
-    func testTheRowIsMirroredWhenTheFingerGoesLeft() {
+    func testToTheLeftItGoesRoundToTheLastOne() {
         count = 5
-        slide(0.8, 0.7)
-        guard let reach = gesture.reach else { return XCTFail("nowhere") }
-        XCTAssertTrue(reach.choice.isReversed)
-        XCTAssertEqual(reach.choice.index, 1)
-        XCTAssertTrue((2.95...4.05).contains(reach.position), "\(reach.position)")
-        slide(0.7, 0.1)
-        XCTAssertEqual(gesture.reach?.position ?? .nan, 0.5, accuracy: 0.0001)
+        // Before that, it leans to the left.
+        slide(0.8, 0.782)
+        XCTAssertEqual(gesture.reach?.choice, Choice(index: 0, count: 5))
+        XCTAssertTrue((0.05..<0.45).contains(gesture.reach?.position ?? .nan), "\(gesture.reach?.position ?? .nan)")
+        XCTAssertEqual(slide(0.782, 0.75).map(\.index), [4])
+        XCTAssertTrue((4.5...5.05).contains(gesture.reach?.position ?? .nan), "\(gesture.reach?.position ?? .nan)")
+        XCTAssertEqual(slide(0.75, 0.1).map(\.index), [3, 2, 1])
+        // The way ends at the one next to where it began.
+        XCTAssertEqual(gesture.reach?.position ?? .nan, 1.5, accuracy: 0.0001)
         XCTAssertLessThanOrEqual(gesture.reach?.past ?? .nan, 0)
+        XCTAssertEqual(slide(0.1, 0.9).map(\.index), [2, 3, 4, 0])
+    }
+
+    func testComingBackStopsAtTheFirstOneUntilThePauseThere() {
+        count = 5
+        var time = 0.0
+        func go(from start: Double, to end: Double) -> [Int] {
+            (0...100).compactMap {
+                time += 0.005
+                let touch = Touch(id: 1, x: start + (end - start) * Double($0) / 100, y: 0.6)
+                guard case .chose(let choice) = gesture.update(touches: [touch], triggerHeld: true, time: time, level: { count })
+                else { return nil }
+                return choice.index
+            }
+        }
+        XCTAssertEqual(go(from: 0.4, to: 0.6), [1, 2])
+        // However far it goes.
+        XCTAssertEqual(go(from: 0.6, to: 0.2), [1, 0])
+        XCTAssertEqual(go(from: 0.2, to: 0.202), [])
+        XCTAssertEqual(go(from: 0.202, to: 0.15), [4])
+        // The same the other way.
+        XCTAssertEqual(go(from: 0.15, to: 0.3), [0])
+        XCTAssertEqual(go(from: 0.3, to: 0.3), [])
+        XCTAssertEqual(go(from: 0.3, to: 0.35), [1])
+        // A slow finger also gets on.
+        XCTAssertEqual(go(from: 0.35, to: 0.3), [0])
+        XCTAssertEqual((0..<8).flatMap { go(from: 0.3 + Double($0) * 0.005, to: 0.305 + Double($0) * 0.005) }, [1])
     }
 
     func testCatchesUpWhenItIsKnownLaterHowManyThereAre() {
@@ -112,14 +141,12 @@ final class ChooseGestureTests: XCTestCase {
         XCTAssertEqual(asked, 2)
     }
 
-    func testEitherWayGoesToTheOneBefore() {
+    func testOneWayGoesToTheOneBeforeAndTheOtherToTheLast() {
         XCTAssertEqual(slide(0.5, 0.55).map(\.index), [1])
         XCTAssertEqual(gesture.choice, Choice(index: 1, count: 10))
-        XCTAssertEqual(gesture.choice?.place, 1)
         frame([])
-        XCTAssertEqual(slide(0.5, 0.45).map(\.index), [1])
-        XCTAssertEqual(gesture.choice, Choice(index: 1, count: 10, isReversed: true))
-        XCTAssertEqual(gesture.choice?.place, 8)
+        XCTAssertEqual(slide(0.5, 0.45).map(\.index), [9])
+        XCTAssertEqual(gesture.choice, Choice(index: 9, count: 10))
     }
 
     func testGoesBackAndForthBetweenTwoWithAShortMovement() {
@@ -150,7 +177,7 @@ final class ChooseGestureTests: XCTestCase {
     func testAllOfThemFitWhereThereIsLessRoom() {
         XCTAssertEqual(slide(0.5, 0.95).map(\.index), Array(1...9))
         frame([])
-        XCTAssertEqual(slide(0.5, 0.05).map(\.index), Array(1...9))
+        XCTAssertEqual(slide(0.5, 0.05).map(\.index), (1...9).reversed())
         frame([])
         // But never so close together that they are hard to hit.
         XCTAssertLessThan(slide(0.9, 0.95).count, 3)
@@ -164,6 +191,22 @@ final class ChooseGestureTests: XCTestCase {
         XCTAssertFalse(gesture.canBeInterrupted)
         XCTAssertEqual(gesture.progress, .choose(nil))
         XCTAssertEqual(frame([]), .ended(wasTap: false))
+    }
+
+    func testTellsWhereAFingerRestsUntilItMoves() {
+        XCTAssertNil(gesture.rest(count: 5))
+        frame([Touch(id: 1, x: 0.3, y: 0.6)])
+        XCTAssertNil(gesture.rest(count: 0))
+        XCTAssertEqual(gesture.rest(count: 5), Reach(choice: Choice(index: 0, count: 5), position: 0.5))
+        XCTAssertEqual(gesture.rest(count: 5)?.isAtRest, true)
+        slide(0.3, 0.33)
+        XCTAssertNil(gesture.rest(count: 5))
+        XCTAssertEqual(gesture.reach?.isAtRest, false)
+        frame([])
+        XCTAssertNil(gesture.rest(count: 5))
+        // It is the same everywhere.
+        frame([Touch(id: 1, x: 0.9, y: 0.6)])
+        XCTAssertEqual(gesture.rest(count: 5), Reach(choice: Choice(index: 0, count: 5), position: 0.5))
     }
 
     func testDoesNotFlickerAtABorder() {
@@ -183,8 +226,7 @@ final class ChooseGestureTests: XCTestCase {
         gesture.area = PadArea(left: 0.4, right: 0.6, bottom: 0.1, top: 0.9)
         XCTAssertEqual(slide(0.1, 0.9, 0.1, isUpright: true).map(\.index), Array(1...9) + (0...8).reversed())
         frame([])
-        XCTAssertEqual(slide(0.5, 0.4, isUpright: true).map(\.index).first, 1)
-        XCTAssertEqual(gesture.choice?.isReversed, true)
+        XCTAssertEqual(slide(0.5, 0.4, isUpright: true).map(\.index).first, 9)
     }
 
     func testAFastFingerSkipsThoseBetween() {
@@ -203,7 +245,7 @@ final class ChooseGestureTests: XCTestCase {
         let chosen = slide(0.3, 0.7)
         XCTAssertEqual(chosen.map(\.index), Array(1...9))
         frame([])
-        XCTAssertEqual(slide(0.7, 0.3).map(\.index), Array(1...9))
+        XCTAssertEqual(slide(0.7, 0.3).map(\.index), (1...9).reversed())
         frame([])
         // With fewer, the steps don't get longer than on a control across the whole trackpad.
         count = 3
@@ -285,7 +327,7 @@ final class ChooseGestureTests: XCTestCase {
         XCTAssertFalse(gesture.canBeInterrupted)
         // And down again, where either way is still free.
         XCTAssertEqual(go(from: (0.3, 0.7), to: (0.3, 0.6)), [])
-        XCTAssertEqual(go(from: (0.3, 0.6), to: (0.25, 0.6)), [.chose(Choice(index: 1, count: 5, isReversed: true))])
+        XCTAssertEqual(go(from: (0.3, 0.6), to: (0.25, 0.6)), [.chose(Choice(index: 4, count: 5))])
     }
 
     func testGoesStraightUpWhenItIsKnownLaterHowManyThereAre() {

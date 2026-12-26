@@ -30,6 +30,8 @@ final class LiquidBody: NSView {
         return line
     }
     private var shown: [LiquidBox] = []
+    /// The line around all of it, for what else has this shape.
+    private(set) var outline: CGPath?
 
     var isDark = true {
         didSet { updateColors() }
@@ -104,6 +106,7 @@ final class LiquidBody: NSView {
             path.addLines(between: line.map { CGPoint(x: $0.x, y: $0.y) })
             path.closeSubpath()
         }
+        outline = path
         for layer in [shape, edge, shade] + (kind == .drop ? depth : []) { layer.path = path }
         // The light comes from above whatever there is.
         guard bounds.height > 0 else { return }

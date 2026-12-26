@@ -42,15 +42,16 @@ Good to know:
   fixed scale: one end is 0% and the other 100%. If you turn a low, wide slider upright, your finger can go on past its end.
 - Pressing the volume plays or pauses whatever is playing: the volume bar in the popup folds up into a play or pause symbol,
   depending on what you just did. A press also mutes on Microphone, and turns Night Shift on or off.
-- On Switch Apps, put your finger down anywhere and slide either way: a few millimeters bring back the app you used last, going on brings
-  up older ones, and turning around goes back. Lift your finger to stay in an app. A row of icons shows where you are, and the glass around the icon flows along with your finger. Apps without a window
+- On Switch Apps, put your finger down anywhere, and a row with your apps is there. Slide to the right: a few millimeters bring back the app you used last, going on brings
+  up older ones, and turning around goes back. Slide to the left to go straight to the last one in the row, and on from there. Lift your finger to stay in an app. The glass around the icon shows where you are, and flows along with your finger. Apps without a window
   are left out. All windows of an app come along. On a shorter control, the way through all apps is shorter too.
-- To pick a single window as well, turn on **Show Windows in Switch Apps** in the menu. It is there once Switch Apps is on the
-  trackpad. macOS then asks you to allow MagicPad under Accessibility in System Settings, because it doesn't let apps pick a window without that. From then on,
-  an app with several windows has a white dot below its icon for each of them (dark ones in light mode), and its windows open above the icon. Move your finger up a little to go through them, and down again to
-  go on with the apps. It shows the windows in the space where you are, and minimized ones. macOS also asks whether MagicPad may
-  record the screen. That is for the small pictures of the windows. Without it, they are drawings. The pictures are only taken while
-  you use Switch Apps, and never saved.
+- Switch Apps can also pick a single window. After you use it for the first time, a small panel offers this and takes you to the
+  right places in System Settings: macOS doesn't let apps pick a window unless you allow it under Accessibility. The panel
+  notices by itself when you did. **Not Now** ends it for good. Later, you can turn on **Show Windows in Switch Apps** in the menu, which is there
+  once Switch Apps is on the trackpad. A dash in front of it means that macOS doesn't allow it, and choosing it opens the panel again. While something isn't allowed, Switch Apps also has a small badge in the window with your controls: click it to see what is missing and to allow it. Once it is allowed, an app with several windows has a white dot below its icon for each of them (dark ones in light mode), and its windows open above the icon. Move your finger up a little to go through them, and down again to
+  go on with the apps. It shows the windows in the space where you are, and minimized ones. Screen Recording,
+  the other permission in the panel, is optional: it is for the small pictures of the windows. Without it, they are drawings. The pictures stay on your Mac, are only taken while
+  you use Switch Apps, and are never saved.
 - Each swipe goes one further. If a control is narrow, a shorter swipe is enough. Many music apps first go back to the start of
   the current song, like with the key on the keyboard.
 - What your Mac doesn't have, like a light under the keys, says so when you use it.

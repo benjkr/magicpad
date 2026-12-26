@@ -81,6 +81,11 @@ struct WindowView: View {
                         TurnButton(look: item.look, pointed: model.pointed, phase: model.turnButton, kind: item.kind, size: layout.smallPad)
                     }
                 }
+                ForEach(model.items) { item in
+                    if item.kind == .apps {
+                        PermissionBadge(look: item.look, badge: model.badge, phase: model.badgePhase, size: layout.smallPad)
+                    }
+                }
                 PadCanvas(model: model, size: layout.smallPad)
                     .frame(
                         width: layout.smallPad.width + 2 * PadCanvas.margin,
@@ -157,6 +162,11 @@ extension Stage {
         }
         add(At(model) { layout in (layout.inWindow(layout.smallPadCenter), ZStack {
             ForEach(model.items) { Grips(look: $0.resting, pointed: model.pointed, kind: $0.kind, size: layout.smallPad) }
+            ForEach(model.items) { item in
+                if item.kind == .apps {
+                    PermissionBadge(look: item.resting, badge: model.badge, phase: model.badgePhase, size: layout.smallPad)
+                }
+            }
         }) }, fade: .quick) {
             let layout = layout()
             let center = layout.inWindow(layout.smallPadCenter)
@@ -229,6 +239,7 @@ private struct GuidanceText: View {
     @ObservedObject private var activity: Live<TrackpadModel.Activity>
     @ObservedObject private var pointed: Live<ControlKind?>
     @ObservedObject private var turnButton: Live<TurnButton.Phase>
+    @ObservedObject private var badgePhase: Live<TurnButton.Phase>
     @ObservedObject private var drag: Live<ControlMover.Drag?>
 
     init(model: TrackpadModel) {
@@ -236,6 +247,7 @@ private struct GuidanceText: View {
         activity = model.activity
         pointed = model.pointed
         turnButton = model.turnButton
+        badgePhase = model.badgePhase
         drag = model.mover.drag
     }
 

@@ -1,0 +1,37 @@
+# The Controls window while macOS doesn't allow windows in Switch Apps: dragging the control on, its badge, the bubble it opens, and
+# on to allowing it. Then the quieter badge while only pictures are missing
+undecided
+wait .3
+open
+wait .8
+move tile:apps .4
+press
+move pad:.5,.25 .6
+release
+wait .8
+still placed
+move pad:.267,.334 .4
+wait .4
+still pointed
+click
+wait .6
+still bubble
+move bubble:208,83 .4
+wait .2
+click
+wait .8
+still guide
+allow accessibility
+wait 1.6
+still pictures
+move guide:342,268 .5
+click
+wait .8
+move pad:.267,.334 .5
+click
+wait .6
+still quiet
+move pad:.05,.1 .3
+click
+wait .5
+still closed

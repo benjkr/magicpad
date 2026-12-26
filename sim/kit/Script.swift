@@ -35,6 +35,7 @@ final class Script {
                 if controls == Control.save(Control.standard) { controls = [:] }
                 controls[line[1]] = numbers
             case "empty": controls = ["none": []]
+            case "undecided": (WindowsOffer.saved, Permission.states) = (WindowsOffer(choice: nil, wasSeen: false), [:])
             default:
                 // Not saved, so that simulations at the same time don't get in each other's way.
                 UserDefaults.standard.setVolatileDomain(["controls": controls], forName: UserDefaults.argumentDomain)
@@ -91,13 +92,14 @@ final class Script {
         case "esc": sim.key(53, "\u{1b}")
         case "slow": sim.slow = numbers[0]
         case "still": sim.still(line[1])
+        case "allow": Permission(rawValue: line[1]).map { Permission.states[$0] = line.count > 2 ? .afterRestart : .allowed }
         case "trackpad": picture = line[1] == "on" ? PadPicture(sim, areas: UserDefaults.standard.dictionary(forKey: "controls") ?? [:]) : nil
         case "look": sim.setLook(isDark: line[1] == "dark")
         default: fatalError("unknown step: \(line.joined(separator: " "))")
         }
     }
 
-    /// 100,200 on the screen, pad:0.5,0.9 on the picture of the trackpad, tile:darkMode in the arsenal, or the buttons try and reset.
+    /// 100,200 on the screen, pad:0.5,0.9 on the picture of the trackpad, tile:darkMode in the arsenal, guide:340,130 on the panel for permissions, bubble:250,110 on the one next to the badge, or the buttons try and reset.
     private func place(_ text: String) -> CGPoint {
         let parts = text.split(separator: ":").map(String.init)
         let numbers = parts.last!.split(separator: ",").compactMap { Double($0) }
@@ -108,6 +110,7 @@ final class Script {
         switch parts[0] {
         case "tile": let tile = said("tile \(parts[1])"); return CGPoint(x: tile[0], y: tile[1])
         case "pad": let pad = said("pad"); return CGPoint(x: pad[0] + numbers[0] * pad[2], y: pad[1] + (1 - numbers[1]) * pad[3])
+        case "guide", "bubble": let guide = said(parts[0]); return CGPoint(x: guide[0] + numbers[0], y: guide[1] + numbers[1])
         case "try", "reset": let middle = said("buttons"); return CGPoint(x: middle[0] + (parts.count > 1 ? numbers.first ?? 0 : 0), y: middle[1])
         default: return CGPoint(x: numbers[0], y: numbers[1])
         }
@@ -118,7 +121,7 @@ final class Script {
 private var saidByApp: [String] = []
 func print(_ items: Any...) {
     let line = items.map { "\($0)" }.joined(separator: " ")
-    if ["tile ", "pad ", "window ", "buttons ", "size "].contains(where: line.hasPrefix) { saidByApp.append(line) } else { Swift.print(line) }
+    if ["tile ", "pad ", "window ", "buttons ", "size ", "guide ", "bubble "].contains(where: line.hasPrefix) { saidByApp.append(line) } else { Swift.print(line) }
 }
 
 /// A small trackpad in the corner that shows what the finger does.

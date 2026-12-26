@@ -1,19 +1,13 @@
 /// Where a finger has got to in a row of things, like apps.
 public struct Choice: Equatable, Sendable {
-    /// 0 is what was there before the finger moved.
+    /// From left to right, or from bottom to top. 0 is what was there before the finger moved.
     public var index: Int
     public var count: Int
-    /// Whether the finger goes from right to left, or down. Then the row does too.
-    public var isReversed: Bool
 
-    public init(index: Int, count: Int, isReversed: Bool = false) {
+    public init(index: Int, count: Int) {
         self.index = index
         self.count = count
-        self.isReversed = isReversed
     }
-
-    /// Its place from left to right, or from bottom to top.
-    public var place: Int { isReversed ? count - 1 - index : index }
 }
 
 /// Exactly where a finger is in that row, also between two and before it gets to the second one.
@@ -32,6 +26,9 @@ public struct Reach: Equatable, Sendable {
         self.past = past
         self.climb = climb
     }
+
+    /// Whether the finger hasn't gone anywhere yet.
+    public var isAtRest: Bool { choice.index == 0 && position == 0.5 && past == 0 && climb == 0 }
 }
 
 /// What the chosen thing consists of, like the windows of an app.
@@ -50,9 +47,10 @@ public struct Parts: Equatable, Sendable {
 
 /// Goes through a row of things, one after another, as far as the finger moves. Turning around goes back.
 ///
-/// It doesn't matter where the finger comes down: that is always the first one, and the others follow in the
-/// direction the finger goes. Past the last one, the row comes along, so that turning around works at once.
-/// That makes going back and forth between two a matter of millimeters.
+/// It doesn't matter where the finger comes down: that is always the first one, and the row never changes. To the right are
+/// the others, and to the left it goes round to the last one and on from there. At the end of either way, the finger can go
+/// on without anything happening, and turning around works at once. That makes going back and forth between two a matter of
+/// millimeters. Coming back, it also stops at the first one, however far the finger goes. After a pause there, both ways are open again.
 ///
 /// If the one that is chosen has several parts, the finger can go up to them, and goes through those until it comes
 /// down again. They stay in their order, so there it matters which way it goes. On an upright control, up is
@@ -72,6 +70,8 @@ public struct ChooseGesture: PadGesture {
     private static let climb = 0.035, descent = 0.028
     /// The least for a finger that is already near the edge of the trackpad.
     private static let shortestClimb = 0.012
+    /// How long it has to stay at the first one until it can also go the other way, in seconds.
+    private static let pause = 0.25
     /// Fingers don't move in straight lines. After about this far to the side, it doesn't matter any more how high it was.
     private static let memory = 0.06
 
@@ -89,7 +89,10 @@ public struct ChooseGesture: PadGesture {
         var lastHeight: Double
         var height: Double
         var isMoving = false
-        var isReversed = false
+        /// Whether it goes to the left, or down.
+        var isBackwards = false
+        /// Since when it has been near `start`, once there is a row.
+        var restingSince = 0.0
         /// From when it reached the second one.
         var row: Row?
         var reach: Reach?
@@ -99,8 +102,9 @@ public struct ChooseGesture: PadGesture {
     private struct Row {
         /// Where the row starts.
         var origin: Double
-        /// Less than 0 if it is reversed.
+        /// Less than 0 if the finger goes backwards.
         var step: Double
+        /// How many steps it is from the first one, whichever way.
         var index = 0
 
         /// See `ChooseGesture.depth`.
@@ -121,12 +125,17 @@ public struct ChooseGesture: PadGesture {
     /// Nil until it has gone far enough.
     public var choice: Choice? {
         grip.flatMap { grip in
-            grip.row.map { Choice(index: $0.index, count: grip.count, isReversed: $0.step < 0) }
+            grip.row.map { Self.choice($0, of: grip.count) }
         }
     }
 
     /// Nil until the finger moves.
     public var reach: Reach? { grip?.reach }
+    /// Where a finger is that hasn't moved yet, if there are this many: in the middle of the first one.
+    public func rest(count: Int) -> Reach? {
+        guard grip?.isMoving == false, count > 0 else { return nil }
+        return Reach(choice: Choice(index: 0, count: count), position: 0.5)
+    }
     /// Where it is among the parts, or nil if it isn't up there.
     public var partReach: Reach? { grip?.partRow?.reach }
 
@@ -200,45 +209,61 @@ public struct ChooseGesture: PadGesture {
             return nil
         }
 
-        // Until it reaches the second one, it can still go either way.
-        if current.row == nil, abs(position - current.start) >= Tap.deadZone / 2 { current.isReversed = position < current.start }
-        var row = current.row ?? newRow(from: current.start, isReversed: current.isReversed, count: current.count)
+        // Until it leaves the first one, it can still go either way.
+        let hasLeft = abs(position - current.start) >= Tap.deadZone / 2, isBackwards = position < current.start
+        if let row = current.row {
+            if row.index != 0 || hasLeft {
+                if row.index == 0, isBackwards != (row.step < 0), time - current.restingSince >= Self.pause {
+                    current.row = newRow(from: current.start, isBackwards: isBackwards, count: current.count)
+                }
+                current.start = position
+                current.restingSince = time
+            }
+        } else if hasLeft {
+            current.isBackwards = isBackwards
+        }
+        var row = current.row ?? newRow(from: current.start, isBackwards: current.isBackwards, count: current.count)
         let lowest = 1 - row.depth, highest = Double(current.count - 1) + row.depth
         let place = (position - row.origin) / row.step, inside = min(max(place, lowest), highest)
         if inside != place { row.origin = position - inside * row.step }
         let old = row.index
         if inside < Double(old) - Self.give || inside > Double(old + 1) + Self.give { row.index = Int(inside) }
-        let choice = Choice(index: row.index, count: current.count, isReversed: row.step < 0)
-        current.reach = reach(choice, at: inside, past: place - inside, depth: row.depth)
+        let choice = Self.choice(row, of: current.count)
+        current.reach = reach(row, of: current.count, at: inside, past: place - inside)
         if canClimb, row.index == old { current.reach?.climb = max(rise / climb, 0) }
         guard row.index > 0 || current.row != nil else { return nil }
         current.row = row
         return row.index == old ? nil : .chose(choice)
     }
 
-    /// The finger only uses a short part of the first one and the last one. That covers the way from their middle.
-    private func reach(_ choice: Choice, at place: Double, past: Double, depth: Double) -> Reach {
-        let count = Double(choice.count)
-        var position = place
-        if place < 1 { position = 1 - (1 - place) / depth * 0.5 }
-        if place > count - 1 { position = count - 1 + (place - count + 1) / depth * 0.5 }
-        return Reach(
-            choice: choice, position: choice.isReversed ? count - position : position, past: choice.isReversed ? -past : past)
+    /// Backwards, the last one comes right after the first.
+    private static func choice(_ row: Row, of count: Int) -> Choice {
+        Choice(index: row.step < 0 ? (count - row.index) % count : row.index, count: count)
     }
 
-    private func newRow(from start: Double, isReversed: Bool, count: Int) -> Row {
-        let length = step(from: start, isReversed: isReversed, count: Double(count) - 1 + Self.depth)
-        var row = Row(origin: start, step: isReversed ? -length : length)
+    /// The finger only uses a short part of the first one and of the one at the end of its way. That covers the way from their middle.
+    private func reach(_ row: Row, of number: Int, at place: Double, past: Double) -> Reach {
+        let count = Double(number), choice = Self.choice(row, of: number)
+        var position = place
+        if place < 1 { position = 1 - (1 - place) / row.depth * 0.5 }
+        if place > count - 1 { position = count - 1 + (place - count + 1) / row.depth * 0.5 }
+        guard row.step < 0 else { return Reach(choice: choice, position: position, past: past) }
+        return Reach(choice: choice, position: (row.index == 0 ? 1 : count + 1) - position, past: -past)
+    }
+
+    private func newRow(from start: Double, isBackwards: Bool, count: Int) -> Row {
+        let length = step(from: start, isBackwards: isBackwards, count: Double(count) - 1 + Self.depth)
+        var row = Row(origin: start, step: isBackwards ? -length : length)
         row.origin -= (1 - row.depth) * row.step
         return row
     }
 
     /// How long the steps are, so that this many fit in the control on that side of the finger. If the finger came down near
     /// that end, they are as long as if it had come down in the middle, as far as the trackpad allows.
-    private func step(from position: Double, isReversed: Bool, count: Double) -> Double {
+    private func step(from position: Double, isBackwards: Bool, count: Double) -> Double {
         func room(in area: PadArea) -> Double {
             let range = self.area.axis.usable(of: area)
-            return isReversed ? position - range.lowerBound : range.upperBound - position
+            return isBackwards ? position - range.lowerBound : range.upperBound - position
         }
         let own = area.axis.usable(of: area)
         let length = min(
@@ -265,15 +290,15 @@ public struct ChooseGesture: PadGesture {
         let index = min(max(parts.first, 0), parts.count - 1)
         // Whichever side has less room for those that are there.
         let length = min(
-            step(from: position, isReversed: true, count: Double(index)),
-            step(from: position, isReversed: false, count: Double(parts.count - 1 - index)))
+            step(from: position, isBackwards: true, count: Double(index)),
+            step(from: position, isBackwards: false, count: Double(parts.count - 1 - index)))
         let place = Double(index) + 0.5
         grip.partRow = PartRow(
             origin: position - place * length, step: length, index: index, count: parts.count,
             reach: Reach(choice: Choice(index: index, count: parts.count), position: place))
         // What it came from waits right below it.
-        let choice = Choice(index: grip.row?.index ?? 0, count: grip.count, isReversed: grip.isReversed)
-        grip.reach = Reach(choice: choice, position: Double(choice.place) + 0.5)
+        let choice = grip.row.map { Self.choice($0, of: grip.count) } ?? Choice(index: 0, count: grip.count)
+        grip.reach = Reach(choice: choice, position: Double(choice.index) + 0.5)
     }
 
     private func move(_ parts: inout PartRow, to position: Double) -> GestureEvent? {
@@ -290,11 +315,11 @@ public struct ChooseGesture: PadGesture {
     private func comeDown(_ grip: inout Grip, at position: Double) {
         grip.start = position
         guard var row = grip.row else { return }
-        let isReversed = row.step < 0, last = grip.count - 1
+        let isBackwards = row.step < 0, last = grip.count - 1
         let length = min(
-            step(from: position, isReversed: isReversed, count: Double(last - row.index)),
-            step(from: position, isReversed: !isReversed, count: Double(row.index)))
-        row.step = isReversed ? -length : length
+            step(from: position, isBackwards: isBackwards, count: Double(last - row.index)),
+            step(from: position, isBackwards: !isBackwards, count: Double(row.index)))
+        row.step = isBackwards ? -length : length
         let place = row.index == 0 ? 1 - row.depth : row.index == last ? Double(last) + row.depth : Double(row.index) + 0.5
         row.origin = position - place * row.step
         grip.row = row

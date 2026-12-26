@@ -2,11 +2,11 @@ import AppKit
 import MagicPadCore
 import SwiftUI
 
-/// The popup while a finger goes through the apps: a row with their icons at the bottom of the screen, and below it the
-/// name of the chosen one. If the finger goes from right to left, so does the row. If the chosen app has several windows, its
-/// icon rises, and a panel with them flows out of the row above it.
+/// The popup while a finger is on Switch Apps: a row with their icons at the bottom of the screen, and below it the
+/// name of the chosen one. It is there as soon as the finger touches, and stays as it is. If the chosen app has
+/// several windows, its icon rises, and a panel with them flows out of the row above it.
 ///
-/// The row is drawn while the finger still rests. From then on, only layers and one small piece of glass move. Having
+/// The row is drawn when the finger comes down. From then on, only layers and one small piece of glass move. Having
 /// SwiftUI go over the whole popup for every app took far longer than switching to it.
 @MainActor
 final class AppRow: NSObject {
@@ -15,6 +15,8 @@ final class AppRow: NSObject {
     /// What the row was drawn for, starting with the app where the user was.
     private var ids: [pid_t] = []
     private var isShown = false
+    /// Whether a finger is there, and whether it has moved.
+    private var isHeld = false, hasMoved = false
 
     override init() {
         panel = GlassPanel(
@@ -34,23 +36,17 @@ final class AppRow: NSObject {
 
     /// Draws the popup once without showing it, because the first time takes longest.
     func warmUp() {
-        prepare([])
+        draw([])
+        panel.showInEverySpace()
         perform(#selector(close), with: nil, afterDelay: 0.5)
     }
 
-    /// Gets the popup ready, still invisible, so that it can appear at once. `hide()` puts it away again.
-    func prepare(_ entries: [AppSwitcher.Entry]) {
-        // The previous one may still be there. Then it changes when the finger moves.
-        guard !isShown else { return }
-        NSObject.cancelPreviousPerformRequests(withTarget: self)
-        draw(entries)
-        panel.showInEverySpace()
-    }
-
-    /// Call this with every movement of the finger. `part` is where it is among the windows, if it is there.
+    /// Call this when a finger comes down, and with every movement. `part` is where it is among the windows, if it is there.
     func show(_ entries: [AppSwitcher.Entry], _ reach: Reach, _ list: AppSwitcher.Windows?, _ part: Reach?) {
         guard entries.indices.contains(reach.choice.index) else { return }
         NSObject.cancelPreviousPerformRequests(withTarget: self)
+        isHeld = true
+        if !reach.isAtRest || part != nil { hasMoved = true }
         // Another slide can start while the popup is still there. In a new row, the glass starts where it belongs.
         let isNew = !entries.elementsEqual(ids) { $0.app.id == $1 }
         if isNew { draw(entries) }
@@ -60,14 +56,17 @@ final class AppRow: NSObject {
         if !panel.isVisible { panel.showInEverySpace() }
         guard !isShown else { return }
         isShown = true
-        fade(to: 1, for: 0)
+        fade(to: 1, for: hasMoved ? 0 : 0.1)
     }
 
-    /// Lingers for a moment and fades out.
+    /// Lingers for a moment and fades out. If the finger only rested, there is no choice to show any more.
     func hide() {
+        guard isHeld else { return }
         NSObject.cancelPreviousPerformRequests(withTarget: self)
         content.letGo()
-        if isShown { perform(#selector(fadeOut), with: nil, afterDelay: 0.45) } else { close() }
+        if hasMoved { perform(#selector(fadeOut), with: nil, afterDelay: 0.45) } else { fadeOut() }
+        isHeld = false
+        hasMoved = false
     }
 
     @objc private func fadeOut() {
@@ -134,7 +133,7 @@ private final class AppRowContent: NSView {
     private let front = NSView()
     /// Moves along with the glass. The names in it stay where they are.
     private let nameplate = NSView()
-    /// One for each app, drawn while the finger rests: a new size of Apple's glass takes milliseconds.
+    /// One for each app, drawn when the finger comes down: a new size of Apple's glass takes milliseconds.
     private var names: [String: NSHostingView<AppRowName>] = [:]
     private var texts: [String] = []
     private var icons: [CALayer] = []
@@ -258,7 +257,7 @@ private final class AppRowContent: NSView {
         drop = StickyDrop(size: cell)
         wasUp = false
         name = Spring()
-        namePlace = Double(choice.place)
+        namePlace = Double(choice.index)
         dim()
     }
 
@@ -287,8 +286,7 @@ private final class AppRowContent: NSView {
     // MARK: Following the finger
 
     func show(_ reach: Reach, _ new: Windows?, _ part: Reach?, isNew: Bool) {
-        let isTurned = reach.choice.isReversed != choice.isReversed
-        let isSwitched = isNew || isTurned || reach.choice.index != choice.index
+        let isSwitched = isNew || reach.choice.index != choice.index
         let isOther = isSwitched || new?.app != (open.goal > 0 ? windows?.app : nil) || new.map { $0.all != windows?.all } ?? false
         // The finger rests.
         guard isOther || reach != finger || part != self.part || (part != nil) != isUp || reach.past != 0 || part?.past ?? 0 != 0
@@ -296,7 +294,7 @@ private final class AppRowContent: NSView {
         finger = reach
         choice = reach.choice
         if isSwitched { withoutAnimation { showName() } }
-        if isNew || isTurned { reset() }
+        if isNew { reset() }
         motion.push(by: reach.past)
         if isOther { show(new) }
         go(to: part)
@@ -323,7 +321,7 @@ private final class AppRowContent: NSView {
         if isClosed || new.app != windows?.app || new.all != windows?.all { drawCards(of: new) }
         windows = new
         // With many windows, they get narrower. The panel is above the app, as far as the screen allows.
-        let icon = x(Double(choice.place) + 0.5), half = CGFloat(new.all.count) * windowWidth / 2 + Self.margin
+        let icon = x(Double(choice.index) + 0.5), half = CGFloat(new.all.count) * windowWidth / 2 + Self.margin
         let middle = min(max(icon, half + 20), max(bounds.width - half - 20, bounds.midX)).rounded()
         neck.goal = icon
         left.goal = middle - half
@@ -386,25 +384,25 @@ private final class AppRowContent: NSView {
 
     /// Where the drop belongs, and where the finger pulls it.
     private var hold: StickyDrop.Hold {
-        let icon = StickyDrop.Point(x: x(Double(choice.place) + 0.5), y: middle + (risen.indices.contains(choice.index) ? risen[choice.index].value * Self.rise : 0))
+        let icon = StickyDrop.Point(x: x(Double(choice.index) + 0.5), y: middle + (risen.indices.contains(choice.index) ? risen[choice.index].value * Self.rise : 0))
         guard isUp, let part else {
             let pull = StickyDrop.Point(
                 x: (finger.map { Self.pull($0, by: motion.push) } ?? 0) * cell,
                 // The windows already pull at it while the finger is still on its way up.
                 y: open.goal > 0 ? Self.sticky(finger?.climb ?? 0) * cell * 0.3 : 0)
-            return .init(thing: choice.place, place: icon, pull: pull, isPulled: finger != nil)
+            return .init(thing: choice.index, place: icon, pull: pull, isPulled: finger != nil)
         }
-        let window = StickyDrop.Point(x: windowX(Double(part.choice.place) + 0.5), y: windowMiddle)
+        let window = StickyDrop.Point(x: windowX(Double(part.choice.index) + 0.5), y: windowMiddle)
         let down = Self.sticky(finger == nil ? 0 : part.climb)
         let pull = StickyDrop.Point(
             x: (finger == nil ? 0 : Self.pull(part, by: windowMotion.push)) * windowWidth * (1 - down) + (icon.x - window.x) * 0.2 * down,
             y: -down * Self.window.height * 0.27)
-        return .init(thing: 1000 + part.choice.place, place: window, pull: pull, isPulled: finger != nil)
+        return .init(thing: 1000 + part.choice.index, place: window, pull: pull, isPulled: finger != nil)
     }
 
     /// How far the finger pulls the drop to the side, as a part of the room for one of them. At first, it hardly gives.
     private static func pull(_ reach: Reach, by push: Double) -> Double {
-        let lean = min(max(reach.position - Double(reach.choice.place) - 0.5, -0.6), 0.6)
+        let lean = min(max(reach.position - Double(reach.choice.index) - 0.5, -0.6), 0.6)
         return (lean < 0 ? -1 : 1) * pow(abs(lean), 1.3) * 0.5 + push * 0.1
     }
 
@@ -445,7 +443,7 @@ private final class AppRowContent: NSView {
         let hold = hold
         drop.step(by: time, hold, isLevel: (hold.thing >= 1000) == wasUp)
         wasUp = hold.thing >= 1000
-        let place = Double(choice.place)
+        let place = Double(choice.index)
         if place != namePlace {
             name.jump(by: (namePlace - place) * cell, stiffness: 900, damping: 45)
             namePlace = place
@@ -512,7 +510,7 @@ private final class AppRowContent: NSView {
         for (index, icon) in icons.enumerated() {
             let swelling = motion.swelling[index].value
             let place = CGPoint(
-                x: x(Double(choice.isReversed ? icons.count - 1 - index : index) + 0.5), y: middle + risen[index].value * Self.rise)
+                x: x(Double(index) + 0.5), y: middle + risen[index].value * Self.rise)
             // The chosen one leans a little toward the finger.
             let tug = tug(at: place, reach: cell), lean = index == choice.index ? 0.14 : 0
             icon.position = CGPoint(x: place.x + tug.width + pull.x * lean, y: place.y + tug.height + pull.y * lean)

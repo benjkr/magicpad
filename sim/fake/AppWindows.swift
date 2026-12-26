@@ -9,7 +9,6 @@ enum AppWindows {
         let size: CGSize
         let isMinimized: Bool
     }
-    static var isAllowed: Bool { true }
-    static func askForPermission() {}
+    static var isAllowed: Bool { Permission.accessibility.state == .allowed }
     static func bringToFront(_ window: Window) {}
 }
