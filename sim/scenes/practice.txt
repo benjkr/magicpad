@@ -1,0 +1,31 @@
+# Try: the window grows to the full screen, a slide, a swipe, and back
+wait .2
+open
+pointer on
+wait .5
+move try .5
+click
+wait .25
+still growing
+wait .9
+touch .2 .9
+wait .4
+option down
+wait .2
+slide .7 .9 .8
+still slide
+lift
+wait .4
+touch .4 .62
+wait .15
+slide .75 .62 .25
+wait .2
+still swipe
+lift
+option up
+wait .5
+esc
+wait .2
+still shrinking
+wait 1
+still back

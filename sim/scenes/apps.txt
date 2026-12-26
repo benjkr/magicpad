@@ -1,0 +1,17 @@
+# Switch Apps: through the row and back
+control apps 0 1 .3 .6
+region 360 760 1200 320
+wait .3
+option down
+touch .2 .45
+wait .3
+slide .6 .45 1.6
+wait .3
+still far
+slide .3 .45 .9
+wait .2
+still back
+lift
+wait 1.1
+option up
+wait .3

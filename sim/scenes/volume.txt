@@ -1,0 +1,33 @@
+# The popup: sliding, pausing with a tap, playing again, and the next song
+region 1200 0 720 540
+retina
+level volume 0.3
+trackpad on
+wait .5
+option down
+touch .3 .9
+wait .15
+slide .75 .9 .9
+still slide
+wait .2
+slide .45 .9 .5
+lift
+wait .9
+touch .5 .9
+wait .06
+lift
+wait .3
+still folding
+wait 1.2
+touch .5 .9
+wait .06
+lift
+wait 1.3
+touch .4 .62
+wait .1
+slide .7 .62 .2
+wait .2
+still song
+lift
+option up
+wait 1.6
