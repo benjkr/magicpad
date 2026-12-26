@@ -1,0 +1,354 @@
+import AppKit
+import MagicPadCore
+import SwiftUI
+
+// What the switches in the settings do, played over and over. Nothing here is a drawing of the app: the trackpad, the slider and
+// the popup of Switch Apps are the real ones, only smaller, and `ControlBoard` decides what the finger does, as always. So
+// whatever changes there also changes here. Only the finger, the desktop and the windows are made up.
+
+enum DemoLayout {
+    static let size = CGSize(width: 420, height: 300)
+}
+
+/// A finger that isn't there. It goes on until what it does has happened, and not to a certain place, so that it also gets there if
+/// the way is longer or shorter one day.
+@MainActor
+private final class DemoFinger {
+    enum Move {
+        case wait(Double)
+        case touch(x: Double, y: Double)
+        /// So many trackpads a second to the right and up.
+        case slide(x: Double, y: Double, until: @MainActor () -> Bool)
+        case lift
+        /// Lets go of the key.
+        case end
+    }
+
+    let pad: TrackpadModel
+    private(set) var board: ControlBoard
+    private(set) var place: CGPoint?
+    private var moves: [Move] = []
+    private var next = 0
+    private var speed = CGVector.zero
+    private var clock = 0.0, since = 0.0
+    /// The longest slide, in seconds, should what it waits for never happen.
+    private static let patience = 2.5
+
+    init(_ control: Control) {
+        pad = TrackpadModel(controls: [control])
+        board = ControlBoard([control])
+    }
+
+    /// From the start, with nothing open.
+    func play(_ moves: [Move], jumpsToFinger: Bool = false) {
+        self.moves = moves
+        next = 0
+        since = clock
+        place = nil
+        _ = board.cancel()
+        board.jumpsToFinger = jumpsToFinger
+    }
+
+    /// The same as `SlideTracker` does with a real one.
+    func step(by seconds: Double, level: Double = 0, count: Int = 0, parts: (Int) -> Parts = { _ in .none }) -> GestureEvent? {
+        clock += seconds
+        let isHeld = move(by: seconds)
+        let touches = place.map { [Touch(id: 1, x: $0.x, y: $0.y)] } ?? []
+        let event = board.update(touches: touches, triggerHeld: isHeld, time: clock, begin: { _ in level }, count: { count }, parts: parts)
+        pad.setTouches(touches)
+        if let kind = board.kind, let touchID = board.touchID {
+            pad.setSlide(.init(kind: kind, touchID: touchID, progress: board.progress))
+        } else {
+            pad.setSlide(nil)
+        }
+        return event?.gesture
+    }
+
+    /// Returns whether the key is held.
+    private func move(by seconds: Double) -> Bool {
+        guard moves.indices.contains(next) else { return true }
+        var wanted = CGVector.zero, isDone = true, isHeld = true
+        switch moves[next] {
+        case .wait(let time): isDone = clock - since >= time
+        case .touch(let x, let y): (place, speed) = (CGPoint(x: x, y: y), .zero)
+        case .slide(let x, let y, let hasArrived):
+            isDone = hasArrived() || clock - since > Self.patience
+            if !isDone { wanted = CGVector(dx: x, dy: y) }
+        case .lift: place = nil
+        case .end: isHeld = false
+        }
+        // It speeds up and slows down like a real one.
+        let share = 1 - exp(-seconds * 14)
+        speed.dx += (wanted.dx - speed.dx) * share
+        speed.dy += (wanted.dy - speed.dy) * share
+        if let old = place {
+            place = CGPoint(x: min(max(old.x + speed.dx * seconds, 0.03), 0.97), y: min(max(old.y + speed.dy * seconds, 0.03), 0.97))
+        }
+        if isDone { (next, since) = ((next + 1) % moves.count, clock) }
+        return isHeld
+    }
+}
+
+/// Calls back for every picture on the screen while it can be seen.
+private struct DemoClock: NSViewRepresentable {
+    /// Gets the seconds since the last time.
+    let step: @MainActor (Double) -> Void
+    /// For people who don't want things to move: this many seconds pass at once, and then it stays like that.
+    let still: Double
+
+    func makeNSView(context: Context) -> ClockView { ClockView(step, still: still) }
+    func updateNSView(_ view: ClockView, context: Context) {}
+
+    final class ClockView: NSView {
+        private let step: @MainActor (Double) -> Void
+        private let still: Double
+        private lazy var ticker = Ticker(for: self) { [weak self] in
+            guard let self, window?.isVisible == true else { return false }
+            step($0)
+            return true
+        }
+
+        init(_ step: @escaping @MainActor (Double) -> Void, still: Double) {
+            self.step = step
+            self.still = still
+            super.init(frame: .zero)
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            NotificationCenter.default.removeObserver(self)
+            ticker.stop()
+            guard let window else { return }
+            // It stops when the window closes, and goes on when that is there again.
+            NotificationCenter.default.addObserver(self, selector: #selector(start), name: NSWindow.didBecomeKeyNotification, object: window)
+            start()
+        }
+
+        @objc private func start() {
+            guard NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return ticker.start() }
+            for _ in 0..<Int(still * 30) { step(1.0 / 30) }
+        }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+}
+
+/// Something colorful for the glass to lie on.
+struct DemoDesktop: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+        ZStack {
+            LinearGradient(
+                colors: isDark
+                    ? [Color(red: 0.07, green: 0.13, blue: 0.36), Color(red: 0.3, green: 0.16, blue: 0.48)]
+                    : [Color(red: 0.55, green: 0.75, blue: 0.98), Color(red: 0.83, green: 0.72, blue: 0.97)],
+                startPoint: .topLeading, endPoint: .bottomTrailing)
+            RadialGradient(colors: [Color(red: 0.98, green: 0.45, blue: 0.5).opacity(0.75), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 260)
+            RadialGradient(colors: [Color(red: 0.2, green: 0.72, blue: 0.9).opacity(0.6), .clear], center: UnitPoint(x: 0.1, y: 0.15), startRadius: 0, endRadius: 230)
+        }
+    }
+}
+
+/// A small trackpad with a finger on it, as in Practice.
+private struct DemoPad: View {
+    @ObservedObject var model: TrackpadModel
+    let size: CGSize
+    let scale: CGFloat
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        ZStack {
+            TrackpadPicture(model: model, isInWindow: true, size: size, scale: scale)
+            ForEach(model.items) { item in
+                PlateSymbol(item: item, look: item.look, size: size, scale: scale, isWhite: colorScheme == .dark)
+            }
+            Fingers(model: model, size: size, scale: scale)
+        }
+        .frame(width: size.width, height: size.height)
+    }
+}
+
+// MARK: Jump to Finger Position
+
+/// A finger touches the volume away from where it is, twice.
+@MainActor
+final class JumpDemo {
+    private let finger = DemoFinger(Control(.volume, area: PadArea(left: 0, right: 1, bottom: 0.3, top: 0.7)))
+    fileprivate var pad: TrackpadModel { finger.pad }
+    fileprivate var jumps: Bool? {
+        didSet { if jumps != oldValue { play() } }
+    }
+    private var level = 0.3
+
+    private func play() {
+        let finger = finger, x = { finger.place?.x ?? 0 }
+        finger.play([
+            .wait(0.7), .touch(x: 0.68, y: 0.5), .wait(0.8), .slide(x: 0.24, y: 0) { x() >= 0.84 }, .wait(0.6), .lift,
+            // Takes the level back to about where it was.
+            .wait(0.8), .touch(x: 0.5, y: 0.5), .wait(0.8), .slide(x: -0.24, y: 0) { x() <= 0.34 }, .wait(0.6), .lift, .wait(0.5), .end,
+        ], jumpsToFinger: jumps == true)
+    }
+
+    fileprivate func step(by seconds: Double) {
+        if case .changed(let new) = finger.step(by: seconds, level: level) { level = new }
+        pad.items.first?.latestLevel.set(level)
+    }
+}
+
+struct JumpPicture: View {
+    let demo: JumpDemo
+    let jumps: Bool
+
+    var body: some View {
+        demo.jumps = jumps
+        return DemoPad(model: demo.pad, size: CGSize(width: 344, height: 215), scale: 1)
+            .background { DemoClock(step: { [demo] in demo.step(by: $0) }, still: 2.4) }
+    }
+}
+
+// MARK: Show Windows in Switch Apps
+
+/// A finger goes through a row of apps, and up to the windows of one of them if they are shown.
+@MainActor
+final class WindowsDemo {
+    private let finger = DemoFinger(Control(.apps, area: PadArea(left: 0.06, right: 0.94, bottom: 0.14, top: 0.86)))
+    fileprivate var pad: TrackpadModel { finger.pad }
+    fileprivate var showsWindows: Bool? {
+        didSet { if showsWindows != oldValue { play() } }
+    }
+    private weak var row: AppRowContent?
+    private static let names = ["Safari", "Mail", "Notes", "Music", "Photos"]
+    private static let chosen = 2
+    private static let titles = ["Garden Plan", "Pancakes", "Trip to Rome"]
+    private static let windows = titles.enumerated().map { AppWindows.Window.drawn(UInt32.max - 1 - UInt32($0), $1) }
+    private lazy var icons = Self.names.map { name -> CGImage? in
+        let path = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.\(name)")?.path ?? "/System/Applications/\(name).app"
+        var frame = CGRect(x: 0, y: 0, width: 128, height: 128)
+        return NSWorkspace.shared.icon(forFile: path).cgImage(forProposedRect: &frame, context: nil, hints: nil)
+    }
+    private lazy var pictures = Self.titles.enumerated().map { DrawnWindow.picture($1, $0) }
+
+    private func play() {
+        let finger = finger
+        func app(_ index: Int) -> @MainActor () -> Bool { { (finger.board.reach?.choice.index ?? 0) == index } }
+        func window(_ index: Int) -> @MainActor () -> Bool { { finger.board.partReach?.choice.index == index } }
+        let last = Self.windows.count - 1
+        finger.play([.wait(0.6), .touch(x: 0.3, y: 0.36), .wait(0.6)] + (showsWindows == true ? [
+            .slide(x: 0.2, y: 0, until: app(Self.chosen)), .wait(0.6), .slide(x: 0, y: 0.18) { finger.board.partReach != nil }, .wait(0.5),
+            .slide(x: 0.16, y: 0, until: window(last)), .wait(1), .slide(x: 0, y: -0.18) { finger.board.partReach == nil }, .wait(0.4),
+            .slide(x: -0.2, y: 0, until: app(0)),
+        ] : [
+            .slide(x: 0.2, y: 0, until: app(Self.names.count - 2)), .wait(0.6), .slide(x: -0.2, y: 0, until: app(1)), .wait(0.6),
+            .slide(x: -0.2, y: 0, until: app(0)),
+        ]) + [.wait(0.5), .lift, .wait(0.7), .end])
+    }
+
+    fileprivate func draw(in row: AppRowContent) {
+        self.row = row
+        row.draw(icons, names: Self.names)
+        row.show(Reach(choice: Choice(index: 0, count: Self.names.count), position: 0.5), nil, nil, isNew: true)
+        row.letGo()
+        play()
+    }
+
+    fileprivate func step(by seconds: Double) {
+        guard let row else { return }
+        let count = Self.names.count, shows = showsWindows == true
+        _ = finger.step(by: seconds, count: count) { shows && $0 == Self.chosen ? Parts(count: Self.windows.count, first: 0) : .none }
+        guard let reach = finger.board.reach ?? finger.board.rest(count: count) else { return row.letGo() }
+        let index = reach.choice.index, hasWindows = shows && index == Self.chosen
+        row.show(
+            reach, hasWindows ? .init(app: pid_t(index), all: Self.windows, icon: icons[index]) : nil, finger.board.partReach, isNew: false)
+        if hasWindows { for (window, picture) in zip(Self.windows, pictures) { picture.map { row.show($0, of: window.id, once: true) } } }
+    }
+}
+
+struct WindowsPicture: View {
+    let demo: WindowsDemo
+    let showsWindows: Bool
+
+    var body: some View {
+        demo.showsWindows = showsWindows
+        return VStack(spacing: 0) {
+            SmallRow(demo: demo).frame(height: 206)
+            DemoPad(model: demo.pad, size: CGSize(width: 136, height: 78), scale: 0.4)
+            Spacer(minLength: 0)
+        }
+        .background { DemoClock(step: { [demo] in demo.step(by: $0) }, still: 4.5) }
+    }
+}
+
+/// The popup of Switch Apps, smaller.
+private struct SmallRow: NSViewRepresentable {
+    let demo: WindowsDemo
+
+    func makeNSView(context: Context) -> SmallRowView { SmallRowView(demo) }
+    func updateNSView(_ view: SmallRowView, context: Context) {}
+
+    final class SmallRowView: NSView {
+        private let demo: WindowsDemo
+        private let row = AppRowContent()
+
+        init(_ demo: WindowsDemo) {
+            self.demo = demo
+            super.init(frame: .zero)
+            wantsLayer = true
+            addSubview(row)
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window == nil { row.stop() }
+        }
+
+        override func layout() {
+            super.layout()
+            guard bounds.height > 0 else { return }
+            let scale = bounds.height / AppRowContent.height
+            let size = CGSize(width: bounds.width / scale, height: AppRowContent.height)
+            withoutAnimation { layer?.sublayerTransform = CATransform3DMakeScale(scale, scale, 1) }
+            guard row.frame.size != size else { return }
+            row.frame = CGRect(origin: .zero, size: size)
+            demo.draw(in: row)
+        }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+}
+
+/// What is in the windows of a demo.
+enum DrawnWindow {
+    /// A small document with a title and lines of text.
+    static func picture(_ title: String, _ look: Int) -> CGImage? {
+        let papers: [(paper: NSColor, ink: NSColor)] = [
+            (NSColor(red: 0.96, green: 0.84, blue: 0.66, alpha: 1), NSColor(red: 0.78, green: 0.33, blue: 0.24, alpha: 1)),
+            (NSColor(red: 0.81, green: 0.93, blue: 0.87, alpha: 1), NSColor(red: 0.18, green: 0.49, blue: 0.36, alpha: 1)),
+            (NSColor(red: 0.85, green: 0.86, blue: 0.98, alpha: 1), NSColor(red: 0.29, green: 0.27, blue: 0.68, alpha: 1)),
+        ]
+        let (paper, ink) = papers[look % papers.count], size = CGSize(width: 320, height: 210)
+        guard let image = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 320, pixelsHigh: 210, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: image)
+        paper.setFill()
+        CGRect(origin: .zero, size: size).fill()
+        NSColor(white: 0.93, alpha: 1).setFill()
+        CGRect(x: 0, y: 186, width: 320, height: 24).fill()
+        for (index, color) in [NSColor.systemRed, .systemYellow, .systemGreen].enumerated() {
+            color.setFill()
+            NSBezierPath(ovalIn: CGRect(x: 9 + index * 16, y: 193, width: 10, height: 10)).fill()
+        }
+        (title as NSString).draw(at: CGPoint(x: 18, y: 138), withAttributes: [.font: NSFont.boldSystemFont(ofSize: 30), .foregroundColor: ink])
+        NSColor(white: 0.25, alpha: 0.45).setFill()
+        for line in 0..<5 { CGRect(x: 18, y: 114 - line * 20, width: [270, 250, 280, 230, 120][(line + look) % 5], height: 7).fill() }
+        NSGraphicsContext.restoreGraphicsState()
+        return image.cgImage
+    }
+}

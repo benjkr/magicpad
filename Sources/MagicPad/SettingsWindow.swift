@@ -2,11 +2,11 @@ import AppKit
 import MagicPadCore
 import SwiftUI
 
-/// Shows the controls on a picture of the trackpad, where they can be moved, resized, added and removed.
+/// The settings. The first tab shows the controls on a picture of the trackpad, where they can be moved, resized, added and removed.
 /// Practicing grows the window to the full screen, shows the fingers live and hides the
 /// pointer, until Esc is pressed.
 @MainActor
-final class ControlsWindow {
+final class SettingsWindow {
     /// Called with true when practicing starts and false when it stops.
     var onPractice: ((Bool) -> Void)?
 
@@ -32,9 +32,12 @@ final class ControlsWindow {
         window = GlassWindow(
             contentRect: frame, styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered, defer: true)
-        window.title = "Controls"
+        window.title = "Settings"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
+        // Empty. It only moves the buttons that close the window down to the middle of the tabs.
+        window.toolbar = NSToolbar()
+        window.toolbarStyle = .unified
         window.isOpaque = false
         window.backgroundColor = .clear
         let content = FirstClickHostingView(rootView: WindowView(model: model))
@@ -60,6 +63,9 @@ final class ControlsWindow {
 
         model.onPractice = { [weak self] in self?.startPracticing() }
         model.onBadge = { [weak self] in self?.explainBadge(at: $0) }
+        model.onTab = { [weak self] in self?.show($0) }
+        model.onShowsWindows = { [weak self] in self?.guide.choose($0) }
+        model.onAllowMissing = { [weak self] in self?.guide.allowMissing() }
         guide.onChange = { [weak self] in self?.permissionsChanged() }
         permissionsChanged()
         NotificationCenter.default.addObserver(
@@ -105,6 +111,13 @@ final class ControlsWindow {
         #endif
     }
 
+    private func show(_ tab: SettingsTab) {
+        // It belongs to a control that isn't there on the other one.
+        bubble.close()
+        model.pointed.set(nil)
+        model.tab.set(tab)
+    }
+
     /// Keeps the knobs of the sliders where the levels are, for as long as the window is open.
     private func updateLevels() {
         nextUpdate?.cancel()
@@ -122,6 +135,7 @@ final class ControlsWindow {
     private func permissionsChanged() {
         if model.badge.value != guide.badge { bubble.close() }
         model.badge.set(guide.badge)
+        model.showsWindows.set(guide.showsWindows)
         let level = guide.isInSettings ? NSWindow.Level.normal : .floating
         if window.level != level { window.level = level }
     }
@@ -311,6 +325,16 @@ final class TrackpadModel: ObservableObject {
     let badgePhase = Live(TurnButton.Phase.idle)
     /// Called with its place on the screen after a click on it.
     var onBadge: ((NSRect) -> Void)?
+    let tab = Live(SettingsTab.controls)
+    var onTab: ((SettingsTab) -> Void)?
+    /// What the General tab shows, and what its switches do.
+    let jumpsToFinger = Live(false)
+    let showsWindows = Live(false)
+    var onJumpsToFinger: ((Bool) -> Void)?
+    var onShowsWindows: ((Bool) -> Void)?
+    var onAllowMissing: (() -> Void)?
+    private(set) lazy var jumpDemo = JumpDemo()
+    private(set) lazy var windowsDemo = WindowsDemo()
     private(set) lazy var mover = ControlMover(model: self)
     /// Called when a control was moved, resized, added or removed.
     var onChange: (([Control]) -> Void)?

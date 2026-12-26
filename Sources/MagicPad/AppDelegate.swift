@@ -13,7 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let appRow = AppRow()
     private lazy var guide = PermissionGuide()
     private let queueDrawer = QueueDrawer()
-    private var controlsWindow: ControlsWindow?
+    private var settingsWindow: SettingsWindow?
     private lazy var tracker = SlideTracker(debug: debug)
     private let pointer = PointerLock()
     /// Keeps macOS from slowing MagicPad down while none of its windows are visible, which is nearly
@@ -30,10 +30,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     private var updater: Updater?
     private let trackpadItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    private let jumpItem = NSMenuItem(
-        title: "Jump to Finger Position", action: #selector(AppDelegate.toggleJump), keyEquivalent: "")
-    private let windowsItem = NSMenuItem(
-        title: "Show Windows in Switch Apps", action: #selector(AppDelegate.toggleWindows), keyEquivalent: "")
     private let updateItem = NSMenuItem(
         title: "", action: #selector(AppDelegate.checkForUpdates), keyEquivalent: "")
 
@@ -57,7 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         #if DEV_BUILD
         // Lets tests open the window without going through the menu bar.
-        if CommandLine.arguments.contains("--window") { showControls() }
+        if CommandLine.arguments.contains("--window") { showSettings() }
         if CommandLine.arguments.contains("--update") { updater?.check() }
         #endif
 
@@ -111,6 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             case .skipped(.songs, let skip):
                 overlay.show(.skip(skip))
             case .skipped(let kind, let skip):
+                overlay.expect()
                 ControlActions.swipe(kind, skip) { [weak self] in self?.show($0) }
             case .reached(let entries, let reach, let windows, let part):
                 appRow.show(entries, reach, windows, part)
@@ -127,14 +124,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 checkSlide(after: SlideTracker.keyInterval)
                 pointer.release()
                 appRow.letGo()
-                controlsWindow?.slideEnded()
+                settingsWindow?.slideEnded()
                 if wasTap { press() }
             case .ended:
                 cancelCheck()
                 pointer.release()
                 overlay.hide()
                 appRow.hide()
-                controlsWindow?.slideEnded()
+                settingsWindow?.slideEnded()
                 if touched == .apps {
                     guide.switchAppsClosed { [weak self] in self.map { $0.tracker.isActive || $0.pointer.staysFrozen } ?? true }
                 }
@@ -142,13 +139,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         pointer.hold()
 
-        guard tracker.reportsTouches, let controlsWindow else { return }
-        guard controlsWindow.isVisible else {
+        guard tracker.reportsTouches, let settingsWindow else { return }
+        guard settingsWindow.isVisible else {
             tracker.reportsTouches = false
             return
         }
         for (device, touches) in report.touches {
-            controlsWindow.update(device: device, touches: touches, slide: report.slide)
+            settingsWindow.update(device: device, touches: touches, slide: report.slide)
         }
     }
 
@@ -170,6 +167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch touched {
         case .volume, .position, .playPause: playOrPause()
         default:
+            overlay.expect()
             if debug { print("press: \(touched)") }
             ControlActions.press(touched) { [weak self] in self?.show($0) }
         }
@@ -179,6 +177,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if debug { print("play/pause") }
         // The volume folds up into the symbol, but only if this was the volume.
         let volume = touched == .volume ? volume : nil
+        overlay.expect()
         MediaControl.togglePlayPause { [weak self] isPlaying in
             guard let self else { return }
             if debug { print("now playing: \(isPlaying.map(String.init) ?? "unknown")") }
@@ -225,14 +224,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if kinds.contains(.queue) { queueDrawer.warmUp() }
     }
 
-    private func makeControlsWindow() -> ControlsWindow {
+    private func makeSettingsWindow() -> SettingsWindow {
         let model = TrackpadModel(controls: tracker.controls)
         model.onChange = { [weak self] controls in
             self?.tracker.controls = controls
             UserDefaults.standard.set(Control.save(controls), forKey: Self.controlsKey)
             self?.prepareControls()
         }
-        return ControlsWindow(model: model, guide: guide)
+        model.jumpsToFinger.set(tracker.jumpsToFinger)
+        model.onJumpsToFinger = { [weak self] in
+            self?.tracker.jumpsToFinger = $0
+            UserDefaults.standard.set($0, forKey: Self.jumpKey)
+        }
+        return SettingsWindow(model: model, guide: guide)
     }
 
     // MARK: Trackpad changes
@@ -247,7 +251,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func restartNow() {
         tracker.cancel()
         Trackpads.restart()
-        controlsWindow?.clear()
+        settingsWindow?.clear()
     }
 
     // MARK: Menu
@@ -258,27 +262,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let menu = NSMenu()
         menu.delegate = self
-        jumpItem.target = self
-        windowsItem.target = self
         updateItem.target = self
-        let controlsItem = NSMenuItem(
-            title: "Arrange Controls…", action: #selector(showControls), keyEquivalent: "")
-        controlsItem.target = self
+        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
+        settingsItem.target = self
         menu.addItem(trackpadItem)
         menu.addItem(.separator())
-        menu.addItem(controlsItem)
-        menu.addItem(jumpItem)
-        menu.addItem(windowsItem)
-        menu.addItem(.separator())
+        menu.addItem(settingsItem)
         menu.addItem(updateItem)
+        menu.addItem(.separator())
         let quitItem = NSMenuItem(
             title: "Quit MagicPad", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(quitItem)
         // macOS 26 gives Quit an icon by itself, and items without one would not line up with it.
         for (item, symbol) in [
-            (controlsItem, "rectangle.topthird.inset.filled"), (jumpItem, "hand.point.up.left"),
-            (windowsItem, "macwindow.on.rectangle"),
-            (updateItem, "arrow.down.circle"), (quitItem, "xmark.rectangle"),
+            (settingsItem, "gearshape"), (updateItem, "arrow.down.circle"), (quitItem, "xmark.rectangle"),
         ] {
             item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
             // macOS 27 hides the icons of menu items unless they ask for .visible, which is 1. Set by
@@ -294,10 +291,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuWillOpen(_ menu: NSMenu) {
         trackpadItem.title = Trackpads.count == 0 ? "No trackpad found" : usage
-        jumpItem.state = tracker.jumpsToFinger ? .on : .off
-        windowsItem.isHidden = !tracker.controls.contains { $0.kind == .apps }
-        // A dash while it is turned on, but not allowed in macOS.
-        windowsItem.state = !AppSwitcher.shared.showsWindows ? .off : Permission.accessibility.state == .allowed ? .on : .mixed
         updateItem.title = updater?.menuTitle ?? ""
     }
 
@@ -309,21 +302,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             : "Hold right ⌥, then use your \(kinds.count == 1 ? "control" : "\(kinds.count) controls")"
     }
 
-    @objc private func showControls() {
-        let window = controlsWindow ?? makeControlsWindow()
+    @objc private func showSettings() {
+        let window = settingsWindow ?? makeSettingsWindow()
         window.onPractice = { [weak self] in self?.pointer.staysFrozen = $0 }
-        controlsWindow = window
+        settingsWindow = window
         window.show()
         tracker.reportsTouches = true
     }
 
     @objc private func checkForUpdates() { updater?.check() }
-
-    /// If it is on but not allowed, this opens the panel for that again.
-    @objc private func toggleWindows() { guide.choose(windowsItem.state != .on) }
-
-    @objc private func toggleJump() {
-        tracker.jumpsToFinger.toggle()
-        UserDefaults.standard.set(tracker.jumpsToFinger, forKey: Self.jumpKey)
-    }
 }

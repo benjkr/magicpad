@@ -24,6 +24,10 @@ final class Overlay: NSObject {
     private var nextSymbol: PlaybackSymbol?
     /// Whether the control has closed, so that the popup goes away in a moment.
     private var isHiding = false
+    /// Whether a press or swipe hasn't said yet what it did. If the popup closed meanwhile, it would open again right after.
+    private var isExpecting = false
+    /// Whether the name of the song after a skip is there.
+    private var hasNewSong = false
     /// When what it shows changed last.
     private var changed = 0.0
 
@@ -48,6 +52,7 @@ final class Overlay: NSObject {
         let old = popup.isOpen ? state.status : nil
         nextSymbol = nil
         isHiding = false
+        isExpecting = false
         changed = CACurrentMediaTime()
         var isSkip = false
         switch content {
@@ -58,6 +63,7 @@ final class Overlay: NSObject {
         case .skip(let skip):
             state.status = .skip(skip)
             isSkip = true
+            hasNewSong = false
         case .playback(let isPlaying, let volume):
             if let volume { state.level = volume }
             let symbol = isPlaying.map { $0 ? PlaybackSymbol.play : .pause } ?? .either
@@ -95,7 +101,14 @@ final class Overlay: NSObject {
         popup.show(state)
     }
 
-    /// Goes away, like the Mac's own. What has just changed lingers for a moment before that.
+    /// Call this when something was pressed or swiped that says what it did a moment later.
+    func expect() {
+        isExpecting = true
+        changed = CACurrentMediaTime()
+    }
+
+    /// Goes away. A level does that at once, because the user has seen it all along. What has only just appeared stays until it
+    /// could be read.
     func hide(after delay: Double? = nil) {
         cancel(#selector(fadeOut))
         cancel(#selector(close))
@@ -105,13 +118,21 @@ final class Overlay: NSObject {
     }
 
     private var linger: Double {
-        // Which song it is takes longer to read, and a symbol that changes a little longer.
-        if case .skip = state.status, state.song != nil { return 1.7 }
-        return nextSymbol == nil ? 0.7 : 1
+        if isExpecting { return 0.7 }
+        // The popup may still show the volume, right before it turns into the symbol.
+        if nextSymbol != nil { return 0.6 }
+        switch state.status {
+        case .level: return 0
+        // Some apps take a while to say which song it is now.
+        case .skip where state.song != nil: return hasNewSong ? 0.9 : 1.7
+        default: return 0.7
+        }
     }
 
     @objc private func fadeOut() {
         cancel(#selector(findSong))
+        cancel(#selector(showNextSymbol))
+        isExpecting = false
         popup.hide()
         perform(#selector(close), with: nil, afterDelay: Popup.fadeTime)
     }
@@ -138,6 +159,7 @@ final class Overlay: NSObject {
     private func found(_ song: Song?) {
         guard song?.id != state.song?.id else { return }
         state.song = song
+        hasNewSong = true
         guard popup.isOpen else { return }
         popup.show(state)
         changed = CACurrentMediaTime()

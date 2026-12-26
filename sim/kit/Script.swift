@@ -42,7 +42,7 @@ final class Script {
                 sim.drawNotch(CGSize(width: numbers[0], height: numbers[1]))
             default:
                 // Not saved, so that simulations at the same time don't get in each other's way.
-                var settings: [String: Any] = ["controls": controls]
+                var settings: [String: Any] = ["controls": controls, "jumpsToFinger": false]
                 if let notch { settings["notch"] = notch }
                 UserDefaults.standard.setVolatileDomain(settings, forName: UserDefaults.argumentDomain)
                 delegate.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
@@ -80,7 +80,7 @@ final class Script {
         let numbers = line.dropFirst().compactMap(Double.init)
         switch line[0] {
         case "wait": waitsUntil = time + numbers[0]
-        case "open": delegate.perform(NSSelectorFromString("showControls"))
+        case "open": delegate.perform(NSSelectorFromString("showSettings"))
         case "option": Fake.isOptionHeld = line[1] == "down"
         case "touch": finger = CGPoint(x: numbers[0], y: numbers[1])
         case "slide":
@@ -117,6 +117,7 @@ final class Script {
         case "tile": let tile = said("tile \(parts[1])"); return CGPoint(x: tile[0], y: tile[1])
         case "pad": let pad = said("pad"); return CGPoint(x: pad[0] + numbers[0] * pad[2], y: pad[1] + (1 - numbers[1]) * pad[3])
         case "guide", "bubble": let guide = said(parts[0]); return CGPoint(x: guide[0] + numbers[0], y: guide[1] + numbers[1])
+        case "window": let window = said("window"); return CGPoint(x: window[0] + numbers[0], y: window[1] + numbers[1])
         case "try", "reset": let middle = said("buttons"); return CGPoint(x: middle[0] + (parts.count > 1 ? numbers.first ?? 0 : 0), y: middle[1])
         default: return CGPoint(x: numbers[0], y: numbers[1])
         }

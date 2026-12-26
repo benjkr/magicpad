@@ -1,0 +1,36 @@
+# The Settings window: its two tabs, and in General what the demos play with each switch off and on
+region 440 90 1080 760
+control volume 0 1 .78 1
+control songs 0 1 .5 .74
+control apps .1 .9 .1 .4
+wait .3
+open
+pointer on
+wait .9
+still controls
+move window:532,27 .5
+wait .1
+click
+wait .4
+move window:896,491 .5
+wait .1
+click
+wait 5.2
+still off
+move window:436,491 .6
+wait .1
+click
+move window:896,491 .7
+wait .1
+click
+wait 3
+still jump
+wait 1.6
+still on
+wait 3.2
+move window:420,27 .6
+wait .1
+click
+wait .8
+still back
+wait .3

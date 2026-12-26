@@ -42,7 +42,7 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 | `Sources/MagicPad/QueueDrawer.swift`, `QueueView.swift` | Queue: the popup, a black card out of the notch and a drawer of glass behind it. Rows exist only while they can be seen, and their texts are drawn once. |
 | `Sources/MagicPad/RowMotion.swift` | Moving for every picture on the screen, and the springs of what else moves in the popup |
 | `Sources/MagicPad/MediaControl.swift`, `PlaybackState.swift` | Play and pause, and whether something is playing: a script in `osascript` that stays open, because macOS only tells Apple's own programs |
-| `Sources/MagicPad/Overlay.swift` | The popup: a level, whose bar folds up into the play or pause symbol, skipped songs, and short messages. This decides what it shows, where and for how long. |
+| `Sources/MagicPad/Overlay.swift` | The popup: a level, whose bar folds up into the play or pause symbol, skipped songs, and short messages. This decides what it shows, where and for how long: when the key is let go, a level goes at once, and what has only just come up stays until it could be read (`linger`). The user chose this instead of a setting for the delay. |
 | `Sources/MagicPad/Popup.swift`, `PopupLayout.swift` | The window of the popup, and where everything is on it: black out of the notch, or out of the upper edge of screens without one. |
 | `Sources/MagicPad/PopupView.swift`, `LevelBar.swift`, `Motion.swift` | What is on the popup, as layers. Core Animation moves it. |
 | `Sources/MagicPad/NotchBody.swift` | Where the notch is, and the black shape that comes out of it |
@@ -50,7 +50,9 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 | `Sources/MagicPad/NowPlaying.swift`, `HelperScript.swift` | The song that is playing and its cover, and the script in `osascript` that this and `PlaybackState.swift` ask |
 | `Sources/MagicPad/OwnSpace.swift` | A space of its own above all others, so that the popup and what catches clicks are also there over apps in full screen |
 | `Sources/MagicPad/Trackpads.swift` | Fingers, from the private MultitouchSupport framework |
-| `Sources/MagicPad/ControlsWindow.swift`, `TrackpadScene.swift`, `Stage.swift` | The Controls window, and what its Try button starts. The code and this file call that Practice. |
+| `Sources/MagicPad/SettingsWindow.swift`, `TrackpadScene.swift`, `Stage.swift` | The Settings window with its two tabs. In Controls, which this file also calls the Controls window, the trackpad and the arsenal, and what its Try button starts. The code and this file call that Practice. |
+| `Sources/MagicPad/GeneralPage.swift` | The tabs, and the page General with the switches. The user doesn't want settings in the menu: new ones belong here, with a demo above the switch. |
+| `Sources/MagicPad/SettingDemos.swift` | Those demos: a finger that isn't there uses the app's own trackpad, slider and popup of Switch Apps, through `ControlBoard`. The user wants them to change by themselves when the app does. So never draw something for them that the app has already, and let the finger go on until something has happened, not to a fixed place. |
 | `Sources/MagicPad/Plate.swift` | How a control looks: a plate of glass on top of the trackpad |
 | `Sources/MagicPad/ControlRegion.swift`, `ControlSymbols.swift` | What lights up in a control for each gesture, and the symbols |
 | `Sources/MagicPad/ControlFace.swift` | What is on the plate and shows how to use it: a knob on a slider, one of the parts of a divided slider, cards to swipe through, or a key to press. The knob shows the real level, which `ControlsWindow` asks for once a second while it is open. |
@@ -74,6 +76,7 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 - Show a panel that belongs in every space with `showInEverySpace()`. `.canJoinAllSpaces` alone isn't enough: on the user's Mac it left out
   apps that were in full screen before MagicPad started. The test Mac doesn't do that, so `spaces.py` can't catch it there unless that option is taken out.
   It then lies above everything, also menus and notifications. So `PermissionGuide`, which stays open for a while, doesn't use it.
+- The Settings window has an empty toolbar, which only moves the buttons that close it down to the middle of the tabs, and makes its corners rounder.
 - Don't rely on `NSPopover` closing itself (`.transient`): while another app is the active one, it misses clicks. `UpdateBubble` watches for clicks itself.
 - Nothing may ask for a permission, with one exception that the user chose: Show Windows in Switch Apps, which is off at first. It needs
   Accessibility, and Screen Recording for pictures, without which the windows are drawings. Only `PermissionGuide` asks for them, after a click on one of its buttons. It
@@ -127,6 +130,7 @@ ignores, so they exist only on that PC. Run them from that folder in Git Bash. T
    middle of the animations. For changed animations, `bash slow.sh <project folder>` builds a copy called `slow` whose animations take 6 times
    as long, and `python pickup.py slow dark` takes stills of dragging a control out of the arsenal, letting go and dragging it back.
    Before a release, also run `bash tools27.sh <project folder>`: it builds as if with the tools for macOS 27, which the test Mac doesn't have.
+   `bash turn.sh python settest.py <name> dark` checks the tabs of the Settings window and the switches in General.
    For Queue, `python nowsmd.py python queuetest.py <name>` checks it with `vmtest/fakespotify.py` in place of Spotify, which the test Mac doesn't have. `queuetest.py <name> <file>` uses a queue from a file.
    For Switch Apps, `switchtest.py`, `switchedge.py` and `switchspace.py` check with real apps what ends up in front. `python nowsmd.py python switchtouch.py <name>` checks that the row is there as soon as a finger touches. `switchfull.py` checks that the row is there over apps in full screen. `switchglass.py <name> dark` takes stills of the popup while the finger moves. `bash snapslow.sh <project folder>`, then `python snapslow.py snapslow dark`, takes them with the popup 8 times slower.
    `python nowsmd.py python windowtest.py <name>` checks the windows in Switch Apps with real windows (parts: `windows`, `more`, `off`, `short`). `bash snapslow.sh <project folder> <name>`, then
@@ -180,7 +184,9 @@ python sim.py sheet ../build/sim/<name>-volume.mp4 3.5 4.2  # every frame betwee
   `notch 190 32` in a script gives the screen a notch.
 - `windows` goes up to the windows of an app in Switch Apps and down again. The glass there is best checked with `--slow 4` and `sheet`.
 - `permissions` goes from the first use of Switch Apps through the panel for its permissions to the windows. In other scenes, everything is allowed. `badge` shows the badge in the Controls window and the drop with its text that is pulled out of it.
+- `settings` goes through the tabs of the Settings window, and what the demos in General play with each switch off and on.
 - `rest` shows the popup when a finger only touches a slider, and taps on it.
+- `close` shows how the popup closes after a slide, a quick tap and a quick swipe.
 - `stay` shows what stays when the finger lifts, on a screen with a notch: sliding on, swipes, Switch Apps, and letting go of the key.
 - A scene is a text file in `sim/scenes` with steps like `open`, `move tile:brightness .4`, `press`, `touch .2 .9` and `slide .7 .9 .8`. `python sim.py help` lists them.
   To show a single view, or a design that isn't in the app yet, write a scene in Swift, like `sim/scenes/example.swift`.
@@ -199,6 +205,7 @@ python sim.py sheet ../build/sim/<name>-volume.mp4 3.5 4.2  # every frame betwee
 | `python film.py glass dark "Big Sur.madesktop"` | The window, Practice and a slide (about 20 seconds) |
 | `python filmcontrols.py <name> dark` (or `light`) | From the menu: adding controls, making one tall, dragging one off, Practice with a slide, a press and a swipe, and a press on the desktop (about a minute). It leaves Night Shift off. |
 | `python filmturn.py <name> dark` (or `light`) | The switch for the direction: turning a slider, the songs and a tall control, Practice, and a slide up on the desktop (about 40 seconds). `turntest.py <name>` tests it. |
+| `bash turn.sh python filmset.py <name> dark` (or `light`) | The Settings window: from the menu to General, both switches with their demos, and on the desktop how the popup closes after a slide, a tap and a swipe (about 50 seconds) |
 | `python nowsmd.py python filmswitch.py <name> dark` (or `light`) | Switch Apps: adding it, and on the desktop going through all apps, back and forth between two, and to the left (about 40 seconds) |
 | `python nowsmd.py python filmcompare.py take <name> dark`, for two copies, then `python filmcompare.py join <name> <title> <name> <title> dark` | The popup of Switch Apps in two versions next to each other, with the same finger (about 20 seconds). It says how long the recorder stalled. |
 | `python nowsmd.py python filmwindows.py win dark` (or `light`) | The windows in Switch Apps: turning them on in the menu, going up, across, down and on to another app (about 25 seconds). `-zoom.mp4` shows the popup enlarged. |

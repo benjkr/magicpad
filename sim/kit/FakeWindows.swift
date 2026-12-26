@@ -127,6 +127,12 @@ enum FakeWindows {
             let event = event(type, in: window, at: point)
             if window.canBecomeKey { makeKey(window) }
             guard passesMonitors(event), let view = window.contentView?.superview?.hitTest(event.locationInWindow) else { return }
+            // Apple's switch would wait for the button to be released, and with that stop the time.
+            if let control = view as? NSSwitch {
+                control.state = control.state == .on ? .off : .on
+                control.sendAction(control.action, to: control.target)
+                return
+            }
             held = (window, view)
             deliver(event, to: window)
         } else {
