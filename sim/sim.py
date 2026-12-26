@@ -7,7 +7,7 @@ Nothing appears on the test Mac's screen, so this doesn't disturb anyone. It nee
     python sim.py help                                              # the steps of a script
 
 The name is up to you. Sessions with different names don't get in each other's way.
-Settings: --height 480 (of the video, 720 normally), --fps 30 (60 normally; half as many frames take half as long), --slow 8,
+Settings: --height 480 (of the video, 720 normally), --fps 30 (60 normally; for a quick look), --slow 8,
 --look light, --out <folder>, --times (where the time goes).
 A script is a file in scenes/, like `volume` for scenes/volume.txt. A path works too. Videos and stills go to
 build/sim/<name>-<script>.mp4 in the project, which git ignores.
