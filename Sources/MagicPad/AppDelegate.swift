@@ -58,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         Trackpads.watchForNewTrackpads { [weak self] in self?.restartSoon() }
         MediaControl.prepare()
+        NowPlaying.shared.start()
         overlay.warmUp()
         appRow.warmUp()
         // Touch reports stop after sleep until the trackpad is started again.

@@ -32,6 +32,9 @@ trackpad with its controls as plates of glass on top, and next to it a panel lik
 Click **Try** in that window to fill the screen and see your fingers live. The pointer hides and stays put
 until you press **Esc** or switch to another app. Right Option still works as usual meanwhile.
 
+A popup shows what your finger does, with the cover of the song or video that is playing. On a screen with a notch, the notch
+opens into it. On other screens it is in the top right corner.
+
 Good to know:
 
 - Right is more and left is less. The full length of a slider covers the whole range, however short it is. By default the level
@@ -92,8 +95,8 @@ It prints how many trackpads it found, whether it sees the key, and each finger'
 - Finger positions come from Apple's private MultitouchSupport framework, because macOS has no public
   way to read them. This rules out the Mac App Store, and a macOS update could break it.
 - Play/pause and changing songs go through Apple's private MediaRemote framework, for the same reason. Since macOS 15.4
-  only Apple's own programs can ask it whether something is playing, so a small script in Apple's `osascript` does that. It starts
-  and stops with MagicPad. If macOS doesn't say, the popup shows one symbol for both.
+  only Apple's own programs can ask it what is playing, so small scripts in Apple's `osascript` do that. They start
+  and stop with MagicPad. If macOS doesn't say, the popup shows one symbol for both, and no cover.
 - The glass shows the windows behind it live, without recording the screen. The soft blur uses a private
   layer type, and falls back to a standard material if a macOS update removes it.
 - It doesn't need the permissions for Accessibility and Screen Recording, unless you want to pick single windows in Switch Apps. So that
