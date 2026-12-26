@@ -2,8 +2,9 @@ import AppKit
 import MagicPadCore
 import SwiftUI
 
-/// The popup while a finger goes through the apps: a row with their icons at the bottom of the screen, and above it the
-/// name of the chosen one. If the finger goes from right to left, so does the row.
+/// The popup while a finger goes through the apps: a row with their icons at the bottom of the screen, and below it the
+/// name of the chosen one. If the finger goes from right to left, so does the row. If the chosen app has several windows, its
+/// icon rises, and a panel with them flows out of the row above it.
 ///
 /// The row is drawn while the finger still rests. From then on, only layers and one small piece of glass move. Having
 /// SwiftUI go over the whole popup for every app took far longer than switching to it.
@@ -27,6 +28,7 @@ final class AppRow: NSObject {
         panel.hidesOnDeactivate = false
         panel.alphaValue = 0
         panel.liesOverEverything()
+        AppSwitcher.shared.onPicture = { [weak self] in self?.content.show($1, of: $0) }
     }
 
     /// Draws the popup once without showing it, because the first time takes longest.
@@ -44,14 +46,16 @@ final class AppRow: NSObject {
         panel.showInEverySpace()
     }
 
-    /// Call this with every movement of the finger.
-    func show(_ entries: [AppSwitcher.Entry], _ reach: Reach) {
+    /// Call this with every movement of the finger. `part` is where it is among the windows, if it is there.
+    func show(_ entries: [AppSwitcher.Entry], _ reach: Reach, _ list: AppSwitcher.Windows?, _ part: Reach?) {
         guard entries.indices.contains(reach.choice.index) else { return }
         NSObject.cancelPreviousPerformRequests(withTarget: self)
         // Another slide can start while the popup is still there. In a new row, the glass starts where it belongs.
         let isNew = !entries.elementsEqual(ids) { $0.app.id == $1 }
         if isNew { draw(entries) }
-        content.show(reach, isNew: isNew || !isShown)
+        let app = entries[reach.choice.index].app
+        let windows = list.map { AppRowContent.Windows(app: app.id, all: $0.all, icon: AppSwitcher.shared.icon(of: app)) }
+        content.show(reach, windows, part, isNew: isNew || !isShown)
         if !panel.isVisible { panel.showInEverySpace() }
         guard !isShown else { return }
         isShown = true
@@ -91,24 +95,35 @@ final class AppRow: NSObject {
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main
         else { return }
         let visible = screen.visibleFrame
-        let frame = NSRect(x: visible.minX, y: visible.minY + 14, width: visible.width, height: AppRowContent.height)
+        let frame = NSRect(x: visible.minX, y: visible.minY, width: visible.width, height: AppRowContent.height)
         if panel.frame != frame { panel.setFrame(frame, display: false) }
         ids = entries.map(\.app.id)
         content.draw(entries.map { AppSwitcher.shared.icon(of: $0.app) }, names: entries.map(\.app.name))
     }
 }
 
-/// The popup's glass with the icons on it. A second piece of glass holds on to the chosen icon and stretches with
-/// the finger toward the next one, until it lets go and snaps over. All icons are always in front of it: one that went
-/// below it when another is chosen would blur from one moment to the next.
+/// The popup's glass with the icons on it. A drop of glass is on the chosen icon, see `StickyDrop`. It leans a little
+/// toward the finger and flows over to the next one. When the finger goes up to the windows, it flows up through the
+/// bridge to the chosen one. The icon that it lets go of is pulled along a little. All icons are always in front of it: one that
+/// went below it when another is chosen would blur from one moment to the next.
 @MainActor
 private final class AppRowContent: NSView {
-    /// With room around the glass for its shadow.
-    static let height: CGFloat = 170
-    private static let icon: CGFloat = 58, gap: CGFloat = 8, margin: CGFloat = 6
+    struct Windows {
+        let app: pid_t
+        let all: [AppWindows.Window]
+        let icon: CGImage?
+    }
 
-    private let plate = NSHostingView(rootView: AppRowGlass(size: .zero, radius: 0))
-    private let drop = GlassDrop()
+    /// With room around the glass for its shadow.
+    static let height: CGFloat = 296
+    private static let icon: CGFloat = 58, gap: CGFloat = 8, margin: CGFloat = 6
+    /// Where the row starts, above the name.
+    private static let bottom: CGFloat = 14 + AppRowName.height + AppRowName.gap
+    /// From the row to the windows. The icon rises by almost as much.
+    private static let distance: CGFloat = 14, rise: CGFloat = 12
+    private static let window = CGSize(width: 146, height: 104), windowRadius: CGFloat = 16, narrowestWindow: CGFloat = 84
+
+    private let glass = LiquidBody(.ground), dropGlass = LiquidBody(.drop)
     private let front = NSView()
     /// Moves along with the glass. The names in it stay where they are.
     private let nameplate = NSView()
@@ -121,23 +136,39 @@ private final class AppRowContent: NSView {
     /// Where the finger is. Nil when it has lifted.
     private var finger: Reach?
     private var choice = Choice(index: 0, count: 1)
-    /// The left and the right edge of the glass. What they still have to catch up with after a jump.
-    private var edges = [Spring(), Spring()]
-    private var target: (place: Double, isHeld: Bool, left: CGFloat, right: CGFloat)?
-    /// Past the end, the glass gives a little and comes back.
-    private var push = 0.0
-    /// How much bigger the chosen icon is. The others go back to their size from there.
-    private var swelling: [Double] = []
+    private var motion = RowMotion()
+    private var drop = StickyDrop(size: 74)
+    /// Whether the drop was at the windows last time.
+    private var wasUp = false
+    /// The name follows the drop, but not up to the windows.
+    private var name = Spring()
+    private var namePlace = 0.0
+    /// How far each icon has risen.
+    private var risen: [Follower] = []
+
+    /// The windows that are there, or were until the panel closed.
+    private var windows: Windows?
+    private var cards: [WindowCard] = []
+    private var windowWidth = AppRowContent.window.width
+    /// How far the panel is open, and where its edges and the icon it comes from are.
+    private var open = Follower(stiffness: 420, damping: 32), cardsShown = Follower(stiffness: 420, damping: 41)
+    private var left = Follower(stiffness: 520, damping: 40), right = Follower(stiffness: 520, damping: 40)
+    private var neck = Follower(stiffness: 700, damping: 48)
+    /// Where the finger is among them, or was last.
+    private var part: Reach?
+    private var isUp = false
+    private var windowMotion = RowMotion()
+    /// 0 while the drop belongs to the icons, and 1 at the windows. It swings a little, and with it the glass below: the panel
+    /// swells when the drop gets there, and the row gets thinner.
+    private var level = Follower(stiffness: 300, damping: 17)
 
     /// Only runs while something moves.
-    private var ticker: AnyObject?
-    private var lastTick = 0.0
+    private lazy var ticker = Ticker(for: self) { [weak self] in self?.step(by: $0) ?? false }
 
     init() {
         super.init(frame: .zero)
-        plate.sizingOptions = []
-        for view in [plate, drop, front, nameplate] as [NSView] {
-            if view != drop { view.autoresizingMask = [.width, .height] }
+        for view in [glass, dropGlass, front, nameplate] as [NSView] {
+            view.autoresizingMask = [.width, .height]
             addSubview(view)
         }
         front.wantsLayer = true
@@ -148,7 +179,14 @@ private final class AppRowContent: NSView {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        withoutAnimation { drop.isDark = isDark }
+        withoutAnimation { updateColors() }
+    }
+
+    private var isDark: Bool { effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
+
+    private func updateColors() {
+        dropGlass.isDark = isDark
+        glass.isDark = isDark
     }
 
     // MARK: A new row
@@ -158,9 +196,6 @@ private final class AppRowContent: NSView {
         // With many apps, they get smaller.
         let full = Self.icon + 2 * Self.gap
         cell = min(full, (bounds.width * 0.9 - 2 * Self.margin) / CGFloat(max(images.count, 1)))
-        let size = CGSize(width: cell * CGFloat(max(images.count, 1)) + 2 * Self.margin, height: cell + 2 * Self.margin)
-        let radius = GlassDrop.radius(cell: cell) + Self.margin
-        if plate.rootView.size != size { plate.rootView = AppRowGlass(size: size, radius: radius) }
         choice = Choice(index: 0, count: max(images.count, 1))
         withoutAnimation {
             while icons.count > images.count { icons.removeLast().removeFromSuperlayer() }
@@ -175,21 +210,31 @@ private final class AppRowContent: NSView {
             for (icon, image) in zip(icons, images) {
                 icon.contents = image
                 icon.bounds.size = CGSize(width: side, height: side)
+                icon.opacity = 1
             }
-            drop.draw(cell: cell)
-            drop.isDark = isDark
+            updateColors()
             draw(texts)
         }
         reset()
         step(by: 0)
     }
 
-    /// Everything goes straight to its place.
+    /// Everything goes straight to its place, without windows.
     private func reset() {
-        edges = [Spring(), Spring()]
-        target = nil
-        push = 0
-        swelling = icons.indices.map { $0 == choice.index ? 1 : 0 }
+        motion.reset(count: icons.count, chosen: choice.index)
+        risen = icons.map { _ in Follower(stiffness: 520, damping: 32) }
+        withoutAnimation { cards.forEach { $0.removeFromSuperlayer() } }
+        cards = []
+        windows = nil
+        isUp = false
+        part = nil
+        open.snap(to: 0)
+        level.snap(to: 0)
+        drop = StickyDrop(size: cell)
+        wasUp = false
+        name = Spring()
+        namePlace = Double(choice.place)
+        dim()
     }
 
     /// The order changes with every switch, but only an app that has just been opened needs a new name.
@@ -214,246 +259,280 @@ private final class AppRowContent: NSView {
         for (text, name) in names { name.alphaValue = texts.indices.contains(choice.index) && texts[choice.index] == text ? 1 : 0 }
     }
 
-    private var isDark: Bool { effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
-
-    /// The bottom of the row, so that it is in the middle of the panel together with the name.
-    private var bottom: CGFloat {
-        ((bounds.height - cell - 2 * Self.margin - AppRowName.gap - AppRowName.height) / 2).rounded()
-    }
-
     // MARK: Following the finger
 
-    func show(_ reach: Reach, isNew: Bool) {
-        // The finger rests.
-        guard isNew || reach != finger || reach.past != 0 else { return }
+    func show(_ reach: Reach, _ new: Windows?, _ part: Reach?, isNew: Bool) {
         let isTurned = reach.choice.isReversed != choice.isReversed
         let isSwitched = isNew || isTurned || reach.choice.index != choice.index
+        let isOther = isSwitched || new?.app != (open.goal > 0 ? windows?.app : nil) || new.map { $0.all != windows?.all } ?? false
+        // The finger rests.
+        guard isOther || reach != finger || part != self.part || (part != nil) != isUp || reach.past != 0 || part?.past ?? 0 != 0
+        else { return }
         finger = reach
         choice = reach.choice
         if isSwitched { withoutAnimation { showName() } }
-        push = min(max(push + reach.past * 0.9, -1), 1)
         if isNew || isTurned { reset() }
+        motion.push(by: reach.past)
+        if isOther { show(new) }
+        go(to: part)
         // The first picture doesn't wait for the screen.
         if isSwitched { step(by: 0) }
-        start()
+        ticker.start()
     }
 
-    /// The glass settles on the chosen icon.
+    /// The glass settles on what is chosen.
     func letGo() {
         guard finger != nil else { return }
         finger = nil
-        start()
+        ticker.start()
     }
 
-    private func start() {
-        guard ticker == nil else { return }
-        lastTick = CACurrentMediaTime()
-        if #available(macOS 14.0, *) {
-            let link = displayLink(target: self, selector: #selector(tick))
-            link.add(to: .main, forMode: .common)
-            ticker = link
-        } else {
-            let timer = Timer(timeInterval: 1.0 / 60, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
-            RunLoop.main.add(timer, forMode: .common)
-            ticker = timer
+    func stop() { ticker.stop() }
+
+    /// Opens the panel, closes it, or lets it flow over to another app.
+    private func show(_ new: Windows?) {
+        for index in risen.indices { risen[index].goal = new != nil && index == choice.index ? 1 : 0 }
+        open.goal = new == nil ? 0 : 1
+        guard let new else { return }
+        let isClosed = open.value < 0.05
+        if isClosed || new.app != windows?.app || new.all != windows?.all { drawCards(of: new) }
+        windows = new
+        // With many windows, they get narrower. The panel is above the app, as far as the screen allows.
+        let icon = x(Double(choice.place) + 0.5), half = CGFloat(new.all.count) * windowWidth / 2 + Self.margin
+        let middle = min(max(icon, half + 20), max(bounds.width - half - 20, bounds.midX)).rounded()
+        neck.goal = icon
+        left.goal = middle - half
+        right.goal = middle + half
+        if isClosed {
+            neck.snap(to: icon)
+            left.snap(to: left.goal)
+            right.snap(to: right.goal)
         }
     }
 
-    func stop() {
-        if #available(macOS 14.0, *) { (ticker as? CADisplayLink)?.invalidate() }
-        (ticker as? Timer)?.invalidate()
-        ticker = nil
+    /// A new picture of a window.
+    func show(_ picture: CGImage, of window: UInt32) {
+        withoutAnimation { cards.first { $0.window == window }?.show(picture) }
     }
 
-    @objc private func tick() {
-        let now = CACurrentMediaTime()
-        // After a hiccup, the movement goes on from where it was.
-        let isMoving = step(by: min(now - lastTick, 0.05))
-        lastTick = now
-        // The next movement of the finger starts it again.
-        if !isMoving { stop() }
+    private func drawCards(of new: Windows) {
+        let room = bounds.width - 40 - 2 * Self.margin
+        windowWidth = max(min(Self.window.width, (room / CGFloat(new.all.count)).rounded(.down)), Self.narrowestWindow)
+        let size = CGSize(width: windowWidth, height: Self.window.height), scale = window?.backingScaleFactor ?? 2
+        // Those of the app before fade out where they are.
+        for card in cards {
+            CATransaction.begin()
+            CATransaction.setAnimationDuration(0.12)
+            CATransaction.setCompletionBlock { card.removeFromSuperlayer() }
+            card.opacity = 0
+            CATransaction.commit()
+        }
+        withoutAnimation {
+            cards = new.all.map { WindowCard($0, icon: new.icon, in: size, isDark: isDark, scale: scale) }
+            for card in cards {
+                AppSwitcher.shared.picture(of: card.window).map(card.show)
+                card.opacity = 0
+                front.layer?.addSublayer(card)
+            }
+        }
+        windowMotion.reset(count: cards.count, chosen: -1)
+        cardsShown.snap(to: 0)
+        cardsShown.goal = 1
     }
+
+    /// Up to the windows or down again.
+    private func go(to new: Reach?) {
+        let isNow = new.map { cards.indices.contains($0.choice.index) } ?? false
+        if isNow { part = new }
+        if let past = new?.past { windowMotion.push(by: past) }
+        guard isNow != isUp else { return }
+        isUp = isNow
+        if isUp { windowMotion.reset(count: cards.count, chosen: -1) }
+        level.goal = isUp ? 1 : 0
+        dim()
+    }
+
+    /// While the finger is up at the windows of an app, the others step back.
+    private func dim() {
+        for (index, icon) in icons.enumerated() { icon.opacity = isUp && index != choice.index ? 0.4 : 1 }
+    }
+
+    // MARK: Moving
+
+    /// Where the drop belongs, and where the finger pulls it.
+    private var hold: StickyDrop.Hold {
+        let icon = StickyDrop.Point(x: x(Double(choice.place) + 0.5), y: middle + (risen.indices.contains(choice.index) ? risen[choice.index].value * Self.rise : 0))
+        guard isUp, let part else {
+            let pull = StickyDrop.Point(
+                x: (finger.map { Self.pull($0, by: motion.push) } ?? 0) * cell,
+                // The windows already pull at it while the finger is still on its way up.
+                y: open.goal > 0 ? Self.sticky(finger?.climb ?? 0) * cell * 0.3 : 0)
+            return .init(thing: choice.place, place: icon, pull: pull, isPulled: finger != nil)
+        }
+        let window = StickyDrop.Point(x: windowX(Double(part.choice.place) + 0.5), y: windowMiddle)
+        let down = Self.sticky(finger == nil ? 0 : part.climb)
+        let pull = StickyDrop.Point(
+            x: (finger == nil ? 0 : Self.pull(part, by: windowMotion.push)) * windowWidth * (1 - down) + (icon.x - window.x) * 0.2 * down,
+            y: -down * Self.window.height * 0.27)
+        return .init(thing: 1000 + part.choice.place, place: window, pull: pull, isPulled: finger != nil)
+    }
+
+    /// How far the finger pulls the drop to the side, as a part of the room for one of them. At first, it hardly gives.
+    private static func pull(_ reach: Reach, by push: Double) -> Double {
+        let lean = min(max(reach.position - Double(reach.choice.place) - 0.5, -0.6), 0.6)
+        return (lean < 0 ? -1 : 1) * pow(abs(lean), 1.3) * 0.5 + push * 0.1
+    }
+
+    private static func sticky(_ share: Double) -> Double { pow(min(max(share, 0), 1), 1.4) }
+
+    /// How far up between the row and the windows something is, from 0 to 1.
+    private func climb(_ height: Double) -> Double {
+        let share = (height - middle - Self.rise) / max(windowMiddle - middle - Self.rise, 1)
+        let inside = min(max(share, 0), 1)
+        return inside * inside * (3 - 2 * inside)
+    }
+
+    /// The drop's size there: like an icon in the row, and like a window up there.
+    private func box(at point: StickyDrop.Point) -> LiquidBox {
+        let share = climb(point.y)
+        return LiquidBox(
+            x: point.x, y: point.y, width: mix(cell, windowWidth, share), height: mix(cell, Self.window.height, share),
+            radius: mix(Self.radius(cell: cell), Self.windowRadius, share))
+    }
+
+    /// The glass below only gives where the drop is less than this from its edge.
+    private static let inset = -8.0
+    private static func radius(cell: CGFloat) -> CGFloat { cell * 0.29 }
 
     /// Returns whether anything still has to move.
     @discardableResult
     private func step(by time: Double) -> Bool {
         guard icons.indices.contains(choice.index) else { return false }
+        for index in risen.indices { risen[index].step(by: time) }
+        open.step(by: time)
+        cardsShown.step(by: time)
+        left.step(by: time)
+        right.step(by: time)
+        neck.step(by: time)
+        level.step(by: time)
+        motion.step(by: time, chosen: choice.index)
+        windowMotion.step(by: time, chosen: isUp ? part?.choice.index ?? -1 : -1)
+        let hold = hold
+        drop.step(by: time, hold, isLevel: (hold.thing >= 1000) == wasUp)
+        wasUp = hold.thing >= 1000
         let place = Double(choice.place)
-        // Less than 0 if the finger is on the way to the one on the left.
-        let lean = finger.map { $0.position - place - 0.5 } ?? 0
-        let new = (place: place, isHeld: finger != nil, left: x(place + min(lean, 0)), right: x(place + 1 + max(lean, 0)))
-        // With the finger, it moves exactly. It jumps to another app, and back when the finger lifts.
-        if let target, target.place != new.place || target.isHeld != new.isHeld {
-            // The edge in front is quick, the one behind follows and wobbles a little.
-            edges[0].jump(by: target.left - new.left, isInFront: new.place < target.place)
-            edges[1].jump(by: target.right - new.right, isInFront: new.place > target.place)
+        if place != namePlace {
+            name.jump(by: (namePlace - place) * cell, stiffness: 900, damping: 45)
+            namePlace = place
         }
-        target = new
-        push *= exp(-time * 11)
-        for index in swelling.indices {
-            let goal = index == choice.index ? 1.0 : 0
-            swelling[index] += (goal - swelling[index]) * (1 - exp(-time * 26))
-            if abs(goal - swelling[index]) < 0.004 { swelling[index] = goal }
+        name.step(by: time)
+        withoutAnimation {
+            moveGlass()
+            moveIcons()
+            moveCards()
         }
-        let give = push * 9 * cell / (Self.icon + 2 * Self.gap)
-        let left = new.left + edges[0].step(by: time) + (give < 0 ? give : give * 0.35)
-        let right = new.right + edges[1].step(by: time) + (give > 0 ? give : give * 0.35)
-        withoutAnimation { moveGlass(left: left, right: right) }
-        return abs(push) > 0.01 || edges.contains { !$0.isAtRest } || swelling.contains { $0 != 0 && $0 != 1 }
+        return motion.isMoving || drop.isMoving || !name.isAtRest || open.isMoving || level.isMoving || risen.contains(where: \.isMoving)
+            || open.goal > 0 && (left.isMoving || right.isMoving || neck.isMoving || cardsShown.isMoving)
+            || windowMotion.isMoving
     }
 
-    private func moveGlass(left: CGFloat, right: CGFloat) {
-        let y = bottom + Self.margin + cell / 2
-        let width = max(right - left, cell * 0.5), stretch = width / cell
-        // What gets longer gets thinner.
-        let height = cell * min(max(1 - (stretch - 1) * 0.17, 0.86), 1.05)
-        drop.stretch(to: CGRect(x: left, y: y - height / 2, width: width, height: height))
+    private func moveGlass() {
+        let level = level.value, height = cell + 2 * Self.margin - 3 * level
+        var boxes = [LiquidBox(
+            x: bounds.midX, y: middle, width: CGFloat(icons.count) * cell + 2 * Self.margin, height: height,
+            radius: Self.radius(cell: cell) + Self.margin)]
+        // First it comes up out of the icon, and then it gets wide.
+        let open = max(open.value, 0), wide = max((open - 0.18) / 0.82, 0), icon = cell * 0.8
+        let shape = drop.shape(box)
+        if open > 0.01 {
+            let y = mix(middle, windowMiddle, min(open * 1.12, 1.03))
+            let left = mix(neck.value - icon / 2, left.value, wide), right = mix(neck.value + icon / 2, right.value, wide)
+            boxes.append(LiquidBox(
+                x: (left + right) / 2, y: y, width: right - left,
+                height: mix(icon, Self.window.height + 2 * Self.margin, open) + 4 * level, radius: Self.windowRadius + Self.margin))
+            boxes.append(LiquidBox(
+                x: neck.value, y: (middle + y) / 2, width: mix(icon * 0.8, icon * 0.94, min(open, 1)), height: y - middle, radius: 8))
+            // It swells wherever the drop goes through between the two, and closes behind it.
+            func swell(_ height: Double) -> Double {
+                let share = climb(height)
+                return mix(Self.inset, 5, min(6 * share * (1 - share), 1))
+            }
+            let more = swell(shape.y)
+            if more > Self.inset + 0.1 { boxes.append(shape.grown(by: more)) }
+        }
+        // It also bulges where the drop swings past the end of the row or of the panel.
+        for ground in boxes.prefix(2) {
+            if abs(shape.y - ground.y) < ground.halfHeight, abs(shape.x - ground.x) + shape.halfWidth > ground.halfWidth - 5 {
+                boxes.append(shape.grown(by: Self.inset))
+            }
+        }
+        glass.flow(around: boxes)
+        dropGlass.flow(around: [shape])
+    }
+
+    /// The glass tugs at what it is leaving, which then swings back. `reach` is about how big that is.
+    private func tug(at place: CGPoint, reach: CGFloat) -> CGSize {
+        let tail = drop.tail, body = drop.body
+        let (x, y) = ((tail.x - place.x) / reach, (tail.y - place.y) / reach), share = exp(-(x * x + y * y) * 4)
+        func most(_ way: Double) -> Double { min(max(way * 0.17, -10), 10) * share }
+        return CGSize(width: most(body.x - tail.x), height: most(body.y - tail.y))
+    }
+
+    private func moveIcons() {
+        let pull = isUp ? .init(x: 0, y: 0) : hold.pull
         // On whole points, so that the text stays sharp.
         nameplate.layer?.transform = CATransform3DMakeTranslation(
-            ((left + right) / 2 - bounds.midX).rounded(),
-            (bottom + 2 * Self.margin + cell + AppRowName.gap + AppRowName.height / 2 - bounds.midY).rounded(), 0)
+            (x(namePlace + 0.5) + name.distance + pull.x * 0.2 - bounds.midX).rounded(),
+            (Self.bottom - AppRowName.gap - AppRowName.height / 2 - bounds.midY).rounded(), 0)
         for (index, icon) in icons.enumerated() {
-            let swelling = swelling[index]
-            let middle = x(Double(choice.isReversed ? icons.count - 1 - index : index) + 0.5)
-            // The chosen one leans a little along with the glass.
-            icon.position = CGPoint(x: middle + swelling * ((left + right) / 2 - middle) * 0.22, y: y)
-            let scale = 1 + 0.06 * swelling
+            let swelling = motion.swelling[index].value
+            let place = CGPoint(
+                x: x(Double(choice.isReversed ? icons.count - 1 - index : index) + 0.5), y: middle + risen[index].value * Self.rise)
+            // The chosen one leans a little toward the finger.
+            let tug = tug(at: place, reach: cell), lean = index == choice.index ? 0.14 : 0
+            icon.position = CGPoint(x: place.x + tug.width + pull.x * lean, y: place.y + tug.height + pull.y * lean)
+            let scale = 1 + 0.07 * swelling
             icon.transform = CATransform3DMakeScale(scale, scale, 1)
         }
     }
 
+    private func moveCards() {
+        // They come out of the icon with the panel.
+        let shown = min(open.value, max(cardsShown.value, 0)), far = min(max((open.value - 0.18) / 0.82, 0), 1.05)
+        let opacity = Float(min(max((shown - 0.2) / 0.5, 0), 1)), pull = isUp ? hold.pull : .init(x: 0, y: 0)
+        for (index, card) in cards.enumerated() {
+            let swelling = windowMotion.swelling.indices.contains(index) ? windowMotion.swelling[index].value : 0
+            let place = CGPoint(x: mix(neck.value, windowX(Double(index) + 0.5), far), y: mix(middle, windowMiddle, min(open.value * 1.12, 1)))
+            let tug = tug(at: place, reach: windowWidth), lean = isUp && index == part?.choice.index ? 0.08 : 0
+            // On whole points, so that the title stays sharp.
+            card.position = CGPoint(
+                x: (place.x + tug.width * 0.8 + pull.x * lean).rounded(), y: (place.y + tug.height * 0.8 + pull.y * lean).rounded())
+            let scale = mix(0.5, 1, min(open.value, 1))
+            card.transform = CATransform3DMakeScale(scale, scale, 1)
+            card.picture.transform = CATransform3DMakeScale(1 + 0.07 * swelling, 1 + 0.07 * swelling, 1)
+            card.opacity = opacity
+        }
+    }
+
+    private func mix(_ a: CGFloat, _ b: CGFloat, _ share: CGFloat) -> CGFloat { a + (b - a) * share }
+
+    /// The middle of the row and of the windows, from below.
+    private var middle: CGFloat { Self.bottom + Self.margin + cell / 2 }
+    private var windowMiddle: CGFloat {
+        Self.bottom + cell + 3 * Self.margin + Self.distance + Self.window.height / 2
+    }
+
     /// Where a place in the row is. 0 is the left edge of the first icon's cell.
     private func x(_ place: Double) -> CGFloat { bounds.midX + (CGFloat(place) - CGFloat(icons.count) / 2) * cell }
-
-    private func withoutAnimation(_ change: () -> Void) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        change()
-        CATransaction.commit()
-    }
-}
-
-/// What is left of a jump, on its way to 0.
-private struct Spring {
-    private var stiffness = 700.0, damping = 34.0, distance = 0.0, speed = 0.0
-
-    var isAtRest: Bool { abs(distance) < 0.1 && abs(speed) < 2 }
-
-    mutating func jump(by distance: Double, isInFront: Bool) {
-        self.distance += distance
-        stiffness = isInFront ? 1900 : 620
-        damping = isInFront ? 66 : 32
-    }
-
-    mutating func step(by time: Double) -> Double {
-        var left = time
-        while left > 0.000001 {
-            let step = min(left, 1.0 / 240)
-            speed += (-stiffness * distance - damping * speed) * step
-            distance += speed * step
-            left -= step
-        }
-        return distance
-    }
-}
-
-/// Liquid Glass, and before macOS 26 a light that lets what is below it shine through.
-///
-/// It keeps its size, and Core Animation stretches it. Each new size of Apple's glass takes several milliseconds.
-private final class GlassDrop: NSView {
-    private var glass: NSView?
-    private let rim = CAGradientLayer()
-    private let line = CALayer()
-    private let rimView = NSView()
-
-    var isDark = true {
-        didSet { updateColors() }
-    }
-
-    init() {
-        super.init(frame: .zero)
-        wantsLayer = true
-        layer?.cornerCurve = .continuous
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
-            let glass = NSGlassEffectView()
-            glass.style = .clear
-            addSubview(glass)
-            self.glass = glass
-        }
-        #endif
-        rimView.wantsLayer = true
-        addSubview(rimView)
-        // The light that catches the top and bottom edge, like `GlassRim`.
-        rim.locations = [0, 0.35, 0.65, 1]
-        rim.startPoint = CGPoint(x: 0.5, y: 1)
-        rim.endPoint = CGPoint(x: 0.5, y: 0)
-        line.borderWidth = 1
-        line.borderColor = .black
-        line.cornerCurve = .continuous
-        rim.mask = line
-        rimView.layer?.addSublayer(rim)
-        updateColors()
-    }
-
-    required init?(coder: NSCoder) { nil }
-
-    private func updateColors() {
-        let color = isDark ? NSColor.white : .black
-        rim.colors = [0.55, 0.16, 0.16, 0.4].map { color.withAlphaComponent(isDark ? $0 : $0 * 0.5).cgColor }
-        layer?.backgroundColor = glass == nil ? color.withAlphaComponent(0.17).cgColor : nil
-    }
-
-    static func radius(cell: CGFloat) -> CGFloat { cell * 0.29 }
-
-    /// Between its shortest and its longest, so that its corners never get far out of shape.
-    func draw(cell: CGFloat) {
-        let size = CGSize(width: cell * 1.15, height: cell), radius = Self.radius(cell: cell)
-        guard frame.size != size else { return }
-        layer?.transform = CATransform3DIdentity
-        frame = CGRect(origin: .zero, size: size)
-        for view in subviews { view.frame = bounds }
-        rim.frame = bounds
-        line.frame = bounds
-        line.cornerRadius = radius
-        layer?.cornerRadius = radius
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) { (glass as? NSGlassEffectView)?.cornerRadius = radius }
-        #endif
-    }
-
-    /// Only call this without animations.
-    func stretch(to place: CGRect) {
-        guard let layer, bounds.width > 0 else { return }
-        let scale = CGSize(width: place.width / bounds.width, height: place.height / bounds.height)
-        // Wherever AppKit put the point that stays in place.
-        let anchor = CGPoint(x: layer.anchorPoint.x * bounds.width, y: layer.anchorPoint.y * bounds.height)
-        layer.transform = CATransform3DScale(
-            CATransform3DMakeTranslation(
-                place.minX - anchor.x + anchor.x * scale.width, place.minY - anchor.y + anchor.y * scale.height, 0),
-            scale.width, scale.height, 1)
-    }
-}
-
-private struct AppRowGlass: View {
-    var size: CGSize
-    var radius: CGFloat
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        Color.clear
-            .frame(width: size.width, height: size.height)
-            .panelGlass(in: shape)
-            .overlay(GlassRim(shape: shape))
-            // Below the name, which is above the middle.
-            .offset(y: (AppRowName.height + AppRowName.gap) / 2)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    /// The same for the windows.
+    private func windowX(_ place: Double) -> CGFloat {
+        (left.value + right.value) / 2 + (CGFloat(place) - CGFloat(cards.count) / 2) * windowWidth
     }
 }
 
 /// The name of an app in a small drop of glass.
 private struct AppRowName: View {
-    /// The gap is between it and the row.
+    /// The gap is between it and the row above.
     static let height: CGFloat = 28, gap: CGFloat = 7
     var text: String
 

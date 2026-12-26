@@ -22,8 +22,9 @@ final class SlideTracker: @unchecked Sendable {
         case changed(ControlKind, Double)
         /// The apps that the finger can go through, before it does.
         case listed([AppSwitcher.Entry])
-        /// Where the finger is in that row.
-        case reached([AppSwitcher.Entry], Reach)
+        /// Where the finger is in that row, the windows of the app there if it has several, and where the finger is
+        /// among them if it went up to them.
+        case reached([AppSwitcher.Entry], Reach, AppSwitcher.Windows?, Reach?)
         /// A slide that can't change anything.
         case missing(ControlKind)
         case skipped(ControlKind, Skip)
@@ -121,6 +122,8 @@ final class SlideTracker: @unchecked Sendable {
             return level ?? 0
         } count: {
             choices?.count ?? 0
+        } parts: {
+            choices?.windows(at: $0).map { Parts(count: $0.all.count, first: $0.chosen) } ?? .none
         }
 
         if let event {
@@ -140,21 +143,28 @@ final class SlideTracker: @unchecked Sendable {
             case .chose(let choice):
                 guard let entry = choices?.go(to: choice.index) else { break }
                 if debug { print("choose: \(choice.index) \(entry.app.name)") }
+            case .chosePart(let choice):
+                guard let window = choices?.go(toWindow: choice.index, at: board.reach?.choice.index ?? 0) else { break }
+                if debug { print("window: \(choice.index) \(window.title)") }
             case .ended(let wasTap):
                 end(wasTap: wasTap)
             }
         }
         if var reach = board.reach, let entries = choices?.entries, reach.choice.count == entries.count {
+            let windows = choices?.windows(at: reach.choice.index)
+            if windows != nil { choices?.takePictures(at: reach.choice.index) }
+            var part = board.partReach
             send {
-                if case .reached(_, let last) = $0.events.last {
+                if case .reached(_, let last, _, let lastPart) = $0.events.last {
                     reach.past += last.past
+                    part?.past += lastPart?.past ?? 0
                     $0.events.removeLast()
                 }
-                $0.events.append(.reached(entries, reach))
+                $0.events.append(.reached(entries, reach, windows, part))
             }
         }
         if let kind = board.kind, [.slide, .choose].contains(kind.gesture), board.isMoving, levelControl == nil,
-            choices == nil || choices?.count == 1, !saidMissing {
+            choices == nil || choices?.count == 1 && choices?.windows(at: 0) == nil, !saidMissing {
             saidMissing = true
             send { $0.events.append(.missing(kind)) }
         }

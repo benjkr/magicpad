@@ -23,7 +23,7 @@ private struct BlurLayer: NSViewRepresentable {
     func updateNSView(_ view: BlurView, context: Context) { view.radius = radius }
 }
 
-private final class BlurView: NSView {
+final class BlurView: NSView {
     private static let layerType = NSClassFromString("CABackdropLayer") as? CALayer.Type
     private static let filterType = NSClassFromString("CAFilter") as? NSObject.Type
     private static let makeFilter = NSSelectorFromString("filterWithType:")
@@ -51,7 +51,9 @@ private final class BlurView: NSView {
         }
     }
 
-    init() {
+    /// More `saturation` than 1 makes the colors stronger, like in Apple's materials.
+    init(radius: Double = 0, saturation: Double = 1) {
+        self.radius = radius
         backdrop = Self.layerType?.init() ?? CALayer()
         super.init(frame: .zero)
         wantsLayer = true
@@ -62,7 +64,13 @@ private final class BlurView: NSView {
         filter.setValue(radius, forKey: "inputRadius")
         // Otherwise the edges fade out.
         filter.setValue(true, forKey: "inputNormalizeEdges")
-        backdrop.filters = [filter]
+        var filters = [filter]
+        if saturation != 1,
+           let color = Self.filterType?.perform(Self.makeFilter, with: "colorSaturate")?.takeUnretainedValue() as? NSObject {
+            color.setValue(saturation, forKey: "inputAmount")
+            filters.append(color)
+        }
+        backdrop.filters = filters
         backdrop.setValue(true, forKey: "windowServerAware")
         // Half the resolution is enough for something blurred.
         backdrop.setValue(0.5, forKey: "scale")
