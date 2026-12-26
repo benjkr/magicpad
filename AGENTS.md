@@ -116,6 +116,26 @@ Good to know:
 - Quitting an app while macOS asks to allow its notifications counts as "no". The bubble then shows the message instead.
 - An update build takes about 10 seconds there, and over a minute when the compiler's cache is empty. Don't stop it halfway.
 
+## Simulate
+
+`build/livetest/sim` makes videos of the interface without playing it: MagicPad's own views run with a clock that jumps from frame to frame, and
+Core Animation draws them into pictures instead of onto a screen, with real Liquid Glass and blur. Use it first for anything about looks and animations.
+Nothing appears on the test Mac's screen, so it needs no lock, and sessions can use it at the same time.
+
+```sh
+python sim.py build <name> <project folder>            # 5 to 25 seconds
+python sim.py run <name> volume apps practice controls # all at once, 1 to 7 seconds each; videos and stills in out/
+python sim.py sheet out/<name>-volume.mp4 3.5 4.2      # every frame between two times in one picture
+```
+
+- `--slow 8` is slow motion without another build, `--look light`, `--fps 30` and `--height 480` for a quick look, `--out <folder>`.
+- A scene is a text file in `scenes/` with steps like `open`, `move tile:brightness .4`, `press`, `touch .2 .9` and `slide .7 .9 .8`. `python sim.py help` lists them.
+  To show a single view, or a design that isn't in the app yet, write a scene in Swift, like `scenes/example.swift`.
+- `python sim.py` explains the rest, and what it can't show: shadows of windows, the update bubble, and whether a real Mac is fast enough.
+- What talks to the Mac, like the volume or the trackpad, is replaced by the files in `fake/`, which all sessions share. If a project has
+  more there, give its own version behind the project folder, like `scenes/windows/AppSwitcher.swift`, and update `fake/` once that is merged.
+- The live checks above still say whether it works on a real Mac.
+
 ## Film
 
 | Command | Films |
