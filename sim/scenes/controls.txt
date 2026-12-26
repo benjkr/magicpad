@@ -1,0 +1,32 @@
+# The Controls window: along the arsenal, dragging controls onto the trackpad, turning one, dragging one off
+region 440 90 1080 720
+wait .2
+open
+pointer on
+wait .8
+still window
+move tile:brightness .4
+move tile:position .3
+move tile:nightShift .4
+wait .2
+still hover
+press
+move pad:.32,.3 .7
+wait .15
+still drag
+release
+wait .8
+move tile:darkMode .5
+press
+move pad:.75,.3 .6
+release
+wait .8
+still placed
+move pad:.5,.92 .5
+press
+move pad:.5,1.25 .5
+wait .2
+still off
+release
+wait 1
+still end

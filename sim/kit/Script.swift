@@ -1,0 +1,172 @@
+import AppKit
+import MagicPadCore
+
+/// Uses the whole app like a person would. A script has one step on each line, and they happen one after another.
+/// `sim.py help` lists them.
+@MainActor
+final class Script {
+    private let sim: Sim
+    private let delegate = AppDelegate()
+    private var lines: [[String]]
+    /// What the pointer or the finger does until the next step begins.
+    private var motion: (from: CGPoint, to: CGPoint, start: Double, end: Double, move: (CGPoint) -> Void)?
+    private var waitsUntil = 0.0
+    private var finger: CGPoint?
+    private var hadFinger = false
+    private var picture: PadPicture?
+
+    /// Settings have to come first.
+    init(_ text: String, _ sim: Sim) {
+        self.sim = sim
+        lines = text.split(whereSeparator: \.isNewline).map { line in
+            line.prefix { $0 != "#" }.split(separator: " ").map(String.init)
+        }.filter { !$0.isEmpty }
+        var controls = Control.save(Control.standard)
+        while let line = lines.first {
+            let numbers = line.dropFirst().compactMap(Double.init)
+            switch line[0] {
+            case "look": sim.setLook(isDark: line[1] == "dark")
+            case "region": sim.region = CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3])
+            case "retina": sim.scale = 2
+            case "level": Fake.levels[line[1]] = Double(line[2])
+            case "paused": Fake.isPlaying = false
+            case "apps": AppSwitcher.names = line.dropFirst().map { $0.replacingOccurrences(of: "_", with: " ") }
+            case "control":
+                if controls == Control.save(Control.standard) { controls = [:] }
+                controls[line[1]] = numbers
+            case "empty": controls = ["none": []]
+            default:
+                // Not saved, so that simulations at the same time don't get in each other's way.
+                UserDefaults.standard.setVolatileDomain(["controls": controls], forName: UserDefaults.argumentDomain)
+                delegate.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
+                sim.eachFrame { [self] in step($0) }
+                return
+            }
+            lines.removeFirst()
+        }
+    }
+
+    private func step(_ time: Double) {
+        while true {
+            if let motion {
+                let share = motion.end > motion.start ? min(1, (time - motion.start) / (motion.end - motion.start)) : 1
+                let eased = share * share * (3 - 2 * share)
+                motion.move(CGPoint(
+                    x: motion.from.x + (motion.to.x - motion.from.x) * eased, y: motion.from.y + (motion.to.y - motion.from.y) * eased))
+                if share < 1 { break }
+                self.motion = nil
+            }
+            guard time >= waitsUntil - 1e-6 else { break }
+            guard !lines.isEmpty else {
+                sim.finish()
+                break
+            }
+            perform(lines.removeFirst(), time)
+        }
+        // Like a trackpad, which reports for as long as a finger is on it.
+        if finger != nil || hadFinger { Trackpads.onFrame?(1, finger.map { [Touch(id: 1, x: $0.x, y: $0.y)] } ?? []) }
+        hadFinger = finger != nil
+        picture?.show(finger: finger, isHeld: Fake.isOptionHeld)
+    }
+
+    private func perform(_ line: [String], _ time: Double) {
+        let numbers = line.dropFirst().compactMap(Double.init)
+        switch line[0] {
+        case "wait": waitsUntil = time + numbers[0]
+        case "open": delegate.perform(NSSelectorFromString("showControls"))
+        case "option": Fake.isOptionHeld = line[1] == "down"
+        case "touch": finger = CGPoint(x: numbers[0], y: numbers[1])
+        case "slide":
+            motion = (finger!, CGPoint(x: numbers[0], y: numbers[1]), time, time + (numbers.count > 2 ? numbers[2] : 0.4), { [self] in finger = $0 })
+        case "lift": finger = nil
+        case "pointer": sim.showsPointer = line[1] == "on"
+        case "move":
+            motion = (sim.pointer, place(line[1]), time, time + (Double(line.last!) ?? 0.4), { [sim] in sim.pointer = $0 })
+        case "press": sim.press()
+        case "release": sim.release()
+        case "click":
+            sim.press()
+            sim.after(0.06) { [sim] in sim.release() }
+            waitsUntil = time + 0.1
+        case "esc": sim.key(53, "\u{1b}")
+        case "slow": sim.slow = numbers[0]
+        case "still": sim.still(line[1])
+        case "trackpad": picture = line[1] == "on" ? PadPicture(sim, areas: UserDefaults.standard.dictionary(forKey: "controls") ?? [:]) : nil
+        case "look": sim.setLook(isDark: line[1] == "dark")
+        default: fatalError("unknown step: \(line.joined(separator: " "))")
+        }
+    }
+
+    /// 100,200 on the screen, pad:0.5,0.9 on the picture of the trackpad, tile:darkMode in the arsenal, or the buttons try and reset.
+    private func place(_ text: String) -> CGPoint {
+        let parts = text.split(separator: ":").map(String.init)
+        let numbers = parts.last!.split(separator: ",").compactMap { Double($0) }
+        func said(_ words: String) -> [Double] {
+            guard let line = saidByApp.last(where: { $0.hasPrefix(words + " ") }) else { fatalError("the app never said where \(words) is") }
+            return line.dropFirst(words.count).split(separator: " ").compactMap { Double($0) }
+        }
+        switch parts[0] {
+        case "tile": let tile = said("tile \(parts[1])"); return CGPoint(x: tile[0], y: tile[1])
+        case "pad": let pad = said("pad"); return CGPoint(x: pad[0] + numbers[0] * pad[2], y: pad[1] + (1 - numbers[1]) * pad[3])
+        case "try", "reset": let middle = said("buttons"); return CGPoint(x: middle[0] + (parts.count > 1 ? numbers.first ?? 0 : 0), y: middle[1])
+        default: return CGPoint(x: numbers[0], y: numbers[1])
+        }
+    }
+}
+
+/// The app tells tests where things are by printing it.
+private var saidByApp: [String] = []
+func print(_ items: Any...) {
+    let line = items.map { "\($0)" }.joined(separator: " ")
+    if ["tile ", "pad ", "window ", "buttons ", "size "].contains(where: line.hasPrefix) { saidByApp.append(line) } else { Swift.print(line) }
+}
+
+/// A small trackpad in the corner that shows what the finger does.
+@MainActor
+private final class PadPicture {
+    private let dot = CALayer(), key = CATextLayer(), pad = CALayer()
+    private let size = CGSize(width: 330, height: 206)
+
+    init(_ sim: Sim, areas: [String: Any]) {
+        simAtOnce {
+            pad.frame = CGRect(x: sim.region.maxX - size.width - 24, y: Sim.screen.height - sim.region.maxY + 24, width: size.width, height: size.height)
+            pad.backgroundColor = NSColor(white: 0.1, alpha: 0.92).cgColor
+            pad.cornerRadius = 20
+            pad.borderWidth = 1.5
+            pad.borderColor = NSColor(white: 1, alpha: 0.5).cgColor
+            pad.zPosition = 9_000
+            for case let area as [Double] in areas.values where area.count >= 4 {
+                let box = CALayer()
+                box.frame = CGRect(x: area[0] * size.width, y: area[2] * size.height, width: (area[1] - area[0]) * size.width, height: (area[3] - area[2]) * size.height).insetBy(dx: 4, dy: 4)
+                box.backgroundColor = NSColor(white: 1, alpha: 0.13).cgColor
+                box.borderColor = NSColor(white: 1, alpha: 0.4).cgColor
+                box.borderWidth = 1
+                box.cornerRadius = 12
+                pad.addSublayer(box)
+            }
+            dot.bounds.size = CGSize(width: 34, height: 34)
+            dot.cornerRadius = 17
+            dot.backgroundColor = NSColor(red: 0.3, green: 0.6, blue: 1, alpha: 0.75).cgColor
+            dot.borderColor = .white
+            dot.borderWidth = 1.5
+            pad.addSublayer(dot)
+            key.string = "right ⌥ held"
+            key.fontSize = 13
+            key.font = NSFont.systemFont(ofSize: 13, weight: .medium)
+            key.contentsScale = 2
+            key.frame = CGRect(x: 14, y: 8, width: 140, height: 18)
+            pad.addSublayer(key)
+            sim.stage.addSublayer(pad)
+        }
+    }
+
+    func show(finger: CGPoint?, isHeld: Bool) {
+        simAtOnce {
+            dot.isHidden = finger == nil
+            if let finger { dot.position = CGPoint(x: finger.x * size.width, y: finger.y * size.height) }
+            key.isHidden = !isHeld
+        }
+    }
+
+    deinit { pad.removeFromSuperlayer() }
+}
