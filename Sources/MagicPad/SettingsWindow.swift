@@ -100,6 +100,7 @@ final class SettingsWindow {
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         updateLevels()
+        watchKey()
         #if DEV_BUILD
         // Tells tests where everything is on the screen.
         let layout = SceneLayout(model: model), pad = layout.smallPad
@@ -129,6 +130,18 @@ final class SettingsWindow {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: next)
     }
     private var nextUpdate: DispatchWorkItem?
+
+    /// Shows the key on the keyboard as it is, for as long as the window is open.
+    private func watchKey() {
+        keyWatch?.invalidate()
+        keyWatch = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard let self, self.window.isVisible else { return timer.invalidate() }
+                self.model.isKeyHeld.set(RightOption.isHeld)
+            }
+        }
+    }
+    private var keyWatch: Timer?
 
     // MARK: Permissions
 
@@ -284,6 +297,8 @@ final class TrackpadModel: ObservableObject {
     let touches = Live<[Touch]>([])
     let slidingFinger = Live<Int32?>(nil)
     let activity = Live(Activity.idle)
+    /// Whether right Option is held, for the key on the keyboard.
+    let isKeyHeld = Live(false)
 
     /// What the text is about.
     enum Activity: Equatable {

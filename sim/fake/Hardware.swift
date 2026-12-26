@@ -28,7 +28,7 @@ enum RightOption { static var isHeld: Bool { Fake.isOptionHeld } }
 enum Trackpads {
     static var onFrame: ((UInt, [Touch]) -> Void)?
     static let count = 1
-    static let sizes: [UInt: CGSize] = [1: CGSize(width: 16000, height: 11400)]
+    static let sizes: [UInt: CGSize] = [1: CGSize(width: 13000, height: 8100)]
     static func restart() {}
     static func watchForNewTrackpads(_ handler: @escaping () -> Void) {}
 }
