@@ -44,7 +44,8 @@ final class PopupView: NSView {
     private let main: Contents
 
     private let bar = LevelBar()
-    private let glow = Element(), cover = Element(), icon = Element(), arrow = Element()
+    private let glow = Element(), cover = Element(), icon = Element()
+    private let sprint: Sprint, arrow: Element
     private let title = Element(), artist = Element(), value = Element()
     private let level: Element
     /// Lies in the cover, whose round corners cut it off when another one pushes it out.
@@ -68,6 +69,8 @@ final class PopupView: NSView {
         black = notch.isReal ? NotchBody(notch: notch.size) : nil
         melting = !notch.isReal ? MeltingBody() : nil
         level = Element(bar.layer)
+        sprint = Sprint()
+        arrow = Element(sprint)
         // The layouts are measured from the middle of the upper edge.
         let place = CGRect(origin: CGPoint(x: -size.width / 2, y: 0), size: size)
         main = Contents(place, edge: melting?.mask ?? CALayer())
@@ -143,7 +146,7 @@ final class PopupView: NSView {
             } else {
                 draw(isOpening: false)
             }
-            if isSkip { nudge() }
+            if isSkip, case .skip(let skip) = new.status { sprint.run(skip, after: isOpening ? 0.07 : 0) }
         }
     }
 
@@ -160,7 +163,7 @@ final class PopupView: NSView {
             main.edge.move(to: NotchBody.reaching(layout.body), radius: layout.radius, with: .close)
             for element in elements where element.isShown {
                 if element !== level, element !== glow {
-                    let place = start(of: element.layer.frame, isText: isText(element))
+                    let place = start(of: element.layer.frame, isText: keepsSize(element))
                     element.layer.move(to: place, with: .close)
                     if element === cover { fitPicture(place.size, .close) }
                 }
@@ -254,7 +257,7 @@ final class PopupView: NSView {
                 let start = element === level ? frame
                     : melting != nil && isEarly ? melted(element, frame)
                     : element === glow ? frame
-                    : isEarly ? start(of: frame, isText: isText(element))
+                    : isEarly ? start(of: frame, isText: keepsSize(element))
                     : frame.offsetBy(dx: 0, dy: -5)
                 layer.move(to: start, radius: isCover ? coverRadius(start.width) : nil, with: nil)
                 if isCover { fitPicture(start.size, nil) }
@@ -266,7 +269,7 @@ final class PopupView: NSView {
         if isMelting {
             // To where it would come out of a notch, and from there on just like it does there.
             let opening = Melting.opening(at: openedAt), start = element === glow
-                ? CGRect(x: frame.minX, y: 0, width: frame.width, height: closed.body.height) : start(of: frame, isText: isText(element))
+                ? CGRect(x: frame.minX, y: 0, width: frame.width, height: closed.body.height) : start(of: frame, isText: keepsSize(element))
             layer.move(to: start, radius: isCover ? coverRadius(start.width) : nil, element === glow ? opening.straightDown : opening)
             layer.move(to: frame, radius: radius, with: motion, since: openedAt)
             if isCover {
@@ -276,7 +279,7 @@ final class PopupView: NSView {
             return
         }
         // Text moves, but it is never stretched.
-        if isText(element) { layer.bounds.size = frame.size }
+        if keepsSize(element) { layer.bounds.size = frame.size }
         layer.move(to: frame, radius: radius, with: motion)
         if isCover { fitPicture(frame.size, motion) }
     }
@@ -288,6 +291,8 @@ final class PopupView: NSView {
     }
 
     private func isText(_ element: Element) -> Bool { element === title || element === artist || element === value }
+    /// The arrows run by themselves, and are never stretched either.
+    private func keepsSize(_ element: Element) -> Bool { isText(element) || element === arrow }
 
     private func coverRadius(_ side: CGFloat) -> CGFloat {
         (side * 0.24).rounded()
@@ -310,6 +315,7 @@ final class PopupView: NSView {
     private func melted(_ element: Element, _ frame: CGRect) -> CGRect {
         if element === glow { return CGRect(x: frame.minX, y: -6, width: frame.width, height: 4) }
         if element === cover { return CGRect(x: -11, y: -12, width: 22, height: 22) }
+        if element === arrow { return CGRect(x: frame.midX * 0.08 - frame.width / 2, y: -frame.height / 2, width: frame.width, height: frame.height) }
         let size = CGSize(width: frame.width * 0.4, height: frame.height * 0.4)
         // Next to the cover, and not on it.
         let isNextToCover = layout.cover != nil && (element === title || element === artist)
@@ -351,19 +357,6 @@ final class PopupView: NSView {
         isPaused ? frame.insetBy(dx: frame.width * 0.06, dy: frame.height * 0.06) : frame
     }
 
-    /// The arrow gives a push into its direction.
-    private func nudge() {
-        guard case .skip(let skip) = state.status else { return }
-        let way = (layout.arrow?.size ?? 18) * (skip == .next ? 0.3 : -0.3)
-        let nudge = CAKeyframeAnimation(keyPath: "position.x")
-        nudge.values = [0, way, 0]
-        nudge.keyTimes = [0, 0.35, 1]
-        nudge.timingFunctions = [.init(name: .easeOut), .init(name: .easeInEaseOut)]
-        nudge.duration = 0.32
-        nudge.isAdditive = true
-        arrow.layer.add(nudge, forKey: "nudge")
-    }
-
     // MARK: Drawing
 
     private var scale: CGFloat { window?.backingScaleFactor ?? 2 }
@@ -402,9 +395,9 @@ final class PopupView: NSView {
 
     /// Draws the symbols and texts that have changed.
     private func draw(isOpening: Bool) {
-        for (element, symbol) in [(icon, layout.icon), (arrow, layout.arrow)] {
-            guard let symbol else { continue }
-            draw(element, [symbol.name, symbol.amount, symbol.size], isOpening: true) {
+        if let symbol = layout.arrow { sprint.fit(symbol.size, scale: scale) }
+        if let symbol = layout.icon {
+            draw(icon, [symbol.name, symbol.amount, symbol.size], isOpening: true) {
                 Picture.symbol(symbol.name, symbol.amount, size: symbol.size, color: $0, scale: $1)
             }
         }
@@ -435,6 +428,11 @@ final class PopupView: NSView {
 
     /// On whole pixels, so that it is sharp.
     private func frame(of element: Element, _ symbol: PopupLayout.Symbol) -> CGRect? {
+        if element === arrow {
+            return CGRect(
+                x: symbol.center.x - Sprint.room.width / 2, y: symbol.center.y - Sprint.room.height / 2,
+                width: Sprint.room.width, height: Sprint.room.height)
+        }
         guard let contents = element.layer.contents else { return nil }
         let image = contents as! CGImage
         let size = CGSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)

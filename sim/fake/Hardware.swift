@@ -9,7 +9,7 @@ enum Fake {
     static var switches: Set<String> = []
     static var isPlaying = true
     static var elapsed = 80.0, duration = 240.0
-    static var isOptionHeld = false
+    static var isLeftOptionHeld = false, isRightOptionHeld = false
 
     static func flip(_ name: String) -> Bool {
         if switches.remove(name) != nil { return false }
@@ -23,7 +23,11 @@ enum Fake {
     }
 }
 
-enum RightOption { static var isHeld: Bool { Fake.isOptionHeld } }
+enum OptionKeys {
+    static var isLeftHeld: Bool { Fake.isLeftOptionHeld }
+    static var isRightHeld: Bool { Fake.isRightOptionHeld }
+    static var isHeld: Bool { isLeftHeld || isRightHeld }
+}
 
 enum Trackpads {
     static var onFrame: ((UInt, [Touch]) -> Void)?
