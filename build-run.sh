@@ -27,7 +27,9 @@ if [ "${1:-}" = --install ]; then
     ditto -x -k "$folder/MagicPad.zip" "$folder"
     # The updaters up to 0.8.0 wait for this word.
     echo "Built elsewhere, now installing"
-    bash assets/install.sh "$folder/MagicPad.app" "${2:-/Applications/MagicPad.app}" "$version"
+    setting() { plutil -extract "$1" raw Info.plist; }
+    bash assets/install.sh "$folder/MagicPad.app" "${2:-/Applications/MagicPad.app}" "$version" \
+        "$(setting CFBundleIdentifier)" "$(setting ReleaseCertificate)" "$(setting PermissionsSince)"
     exit
 fi
 

@@ -1,17 +1,16 @@
 #!/bin/bash
-# install.sh <new app> <installed app> <version>: puts a finished MagicPad in the place of the one that is installed, and starts it.
+# install.sh <new app> <installed app> <version> <identifier> <certificate> <permissions since>: puts a finished MagicPad in the place of
+# the one that is installed, and starts it. The last three are what the Info.plist says.
 #
-# The updater runs the copy that is inside MagicPad, and `build-run.sh --install` the one in the project. Both trust only what is signed with
-# the certificate that is named in the Info.plist next to this. Before anything is replaced, a failure leaves all as it is. After
+# The updater runs the copy that is inside its program, and `build-run.sh --install` the one in the project. Both trust only what is signed with
+# that certificate. Before anything is replaced, a failure leaves all as it is. After
 # that, the old one comes back if the new one doesn't keep running.
 set -euo pipefail
 
 main() {
-    local new=$1 target=$2 version=$3 plist name rule needsReset=
-    plist=$(cd "$(dirname "$0")/.." && pwd)/Info.plist
-    name=$(plutil -extract CFBundleIdentifier raw "$plist")
-    rule="identifier \"$name\" and certificate leaf = H\"$(plutil -extract ReleaseCertificate raw "$plist")\""
-    fits() { codesign --verify --strict --all-architectures "-R=$rule" "$1"; }
+    local new=$1 target=$2 version=$3 name=$4 certificate=$5 since=$6 rule needsReset=
+    rule="identifier \"$name\" and certificate leaf = H\"$certificate\""
+    fits() { codesign --verify --strict --all-architectures "-R=$rule${2:-}" "$1"; }
     if [[ "$target" != *.app ]]; then
         echo "$target is not the path of an app."
         return 1
@@ -42,8 +41,9 @@ main() {
     fi
     echo "Checked $version"
 
-    # What was allowed for a MagicPad without this certificate counts for any program with its name.
-    fits "$target" 2>/dev/null || needsReset=1
+    # What was allowed for a MagicPad without this certificate counts for any program with its name, and for one before that version also
+    # for all others that old, with the holes they had.
+    fits "$target" " and info[CFBundleShortVersionString] >= \"$since\"" 2>/dev/null || needsReset=1
     # During an update, that is what started this script. Without -a, that copy would be left out.
     if pkill -a -x MagicPad; then
         while pgrep -a -x MagicPad >/dev/null; do sleep 0.1; done

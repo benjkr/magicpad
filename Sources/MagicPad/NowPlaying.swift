@@ -1,5 +1,4 @@
 import AppKit
-import ImageIO
 
 /// The song or video that is playing, as the popup shows it.
 struct Song {
@@ -82,7 +81,7 @@ final class NowPlaying: @unchecked Sendable {
     private let queue = DispatchQueue(label: "MagicPad.song", qos: .userInitiated)
 
     // All only used on the queue.
-    private var helper: HelperScript?
+    private var helper: Helper?
     /// Whether it ever gave an answer. If not, trying again is no use.
     private var works = false
     private var latest: Song?
@@ -94,7 +93,7 @@ final class NowPlaying: @unchecked Sendable {
     /// Gets everything ready ahead of time.
     func start() {
         queue.async { [self] in
-            helper = HelperScript(Self.script)
+            helper = Helper(script: Self.script)
             works = helper?.ask("s", timeout: 5000) != nil
             if works { read() } else { stop() }
         }
@@ -104,7 +103,7 @@ final class NowPlaying: @unchecked Sendable {
     /// few milliseconds, and longer if there is a new cover.
     func look(_ completion: @escaping @MainActor (Song?) -> Void) {
         queue.async { [self] in
-            if helper == nil, works { helper = HelperScript(Self.script) }
+            if helper == nil, works { helper = Helper(script: Self.script) }
             read()
             let song = latest
             DispatchQueue.main.async { MainActor.assumeIsolated { completion(song) } }
@@ -150,12 +149,7 @@ final class NowPlaying: @unchecked Sendable {
 
     /// Square and no larger than needed, so that drawing it takes no time.
     private static func picture(from data: Data) -> CGImage? {
-        guard !data.isEmpty, let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: 480,
-        ]
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        guard let image = Pictures.shared.picture(from: data, side: 480) else { return nil }
         let side = min(image.width, image.height)
         return image.cropping(to: CGRect(
             x: (image.width - side) / 2, y: (image.height - side) / 2, width: side, height: side))

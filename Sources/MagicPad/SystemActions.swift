@@ -87,11 +87,7 @@ enum SystemActions {
             return
         }
         queue.async {
-            let tool = Process()
-            tool.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
-            tool.arguments = ["displaysleepnow"]
-            tool.standardOutput = FileHandle.nullDevice
-            try? tool.run()
+            _ = try? Program("/usr/bin/pmset", ["displaysleepnow"]).wait()
         }
     }
 
