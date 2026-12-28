@@ -1,6 +1,6 @@
 # Working on MagicPad
 
-MagicPad is a Mac menu bar app: hold right Option and use the controls on the trackpad, like sliding along its top edge
+MagicPad is a Mac menu bar app: hold Option, left or right, and use the controls on the trackpad, like sliding along its top edge
 for the volume or swiping under it to change songs. More can be dragged onto it from an arsenal. `README.md` says what it does for users. This file says how to work on it.
 
 ## Rules
@@ -51,9 +51,10 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 | `Sources/MagicPad/MeltingBody.swift` | The black shape where there is no notch: a drop that opens into the card, and melts back into the upper edge with the cover in its middle. It moves as if there was a notch, plus a short movement from the drop to there, because the user wants both to be done at the same time. It must never stop at a notch that isn't there, and the user found sliding out or only shrinking too plain. |
 | `Sources/MagicPad/NowPlaying.swift`, `HelperScript.swift` | The song that is playing and its cover, and the script in `osascript` that this and `PlaybackState.swift` ask |
 | `Sources/MagicPad/OwnSpace.swift` | A space of its own above all others, so that the popup and what catches clicks are also there over apps in full screen |
+| `Sources/MagicPad/OptionKeys.swift` | Whether an Option key is held. Either one works, the user wants both. |
 | `Sources/MagicPad/Trackpads.swift` | Fingers, from the private MultitouchSupport framework |
 | `Sources/MagicPad/SettingsWindow.swift`, `TrackpadScene.swift`, `Stage.swift` | The Settings window with its two tabs. In Controls, which this file also calls the Controls window, the trackpad and the arsenal, and what its Try button starts. The code and this file call that Practice. |
-| `Sources/MagicPad/Keyboard.swift` | The faded keyboard above the trackpad in Controls, in its real size next to it, so that it is clear what the trackpad is. Only right Option says what it is. No key looks like glass, and nothing glows until right Option is held: then soft white light runs through the gaps between the keys. The user chose all of this. |
+| `Sources/MagicPad/Keyboard.swift` | The faded keyboard above the trackpad in Controls, in its real size next to it, so that it is clear what the trackpad is. Only the two Option keys say what they are. The space bar is one key shorter than on a real one, because the left Option key would otherwise be cut off by the window. No key looks like glass, and nothing glows until one of them is held: then soft white light runs from it through the gaps between the keys. The user chose all of this. |
 | `Sources/MagicPad/GeneralPage.swift` | The tabs, and the page General with the switches. The user doesn't want settings in the menu: new ones belong here, with a demo above the switch. |
 | `Sources/MagicPad/SettingDemos.swift` | Those demos: a finger that isn't there uses the app's own trackpad, slider and popup of Switch Apps, through `ControlBoard`. The user wants them to change by themselves when the app does. So never draw something for them that the app has already, and let the finger go on until something has happened, not to a fixed place. |
 | `Sources/MagicPad/Plate.swift` | How a control looks: a plate of glass on top of the trackpad |
@@ -208,6 +209,7 @@ python sim.py sheet ../build/sim/<name>-volume.mp4 3.5 4.2  # every frame betwee
 - `windows` goes up to the windows of an app in Switch Apps and down again. The glass there is best checked with `--slow 4` and `sheet`.
 - `permissions` goes from the first use of Switch Apps through the panel for its permissions to the windows. `override` is the same since macOS 27.3. In other scenes, everything is allowed. `badge` shows the badge in the Controls window and the drop with its text that is pulled out of it.
 - `settings` goes through the tabs of the Settings window, and what the demos in General play with each switch off and on.
+- `keys` holds the left Option key, then the right one, then goes from one to the other, on the keyboard in Controls and during a slide.
 - `rest` shows the popup when a finger only touches a slider, and taps on it.
 - `close` shows how the popup closes after a slide, a quick tap and a quick swipe.
 - `skip` shows how the arrows sprint when songs are skipped, at the end 4 times slower. `sim/scenes/skips.swift` has the same close up, also with a long name (`long`), without a notch (`plain`) and

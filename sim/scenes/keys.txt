@@ -1,0 +1,47 @@
+# Both Option keys: each on the keyboard in Controls, then a slide with the left one, going over to the right one while
+# the popup stays, and letting go
+notch 190 32
+level volume 0.3
+trackpad on
+wait .3
+open
+wait .9
+still none
+option down left
+wait .6
+still left
+wait .4
+option up left
+wait .6
+option down
+wait .6
+still right
+option down left
+wait .7
+still both
+option up
+option up left
+wait .7
+option down left
+wait .2
+touch .3 .9
+wait .3
+slide .55 .9 .6
+still slideleft
+wait .3
+lift
+wait .4
+option down
+wait .3
+option up left
+wait .5
+still over
+touch .4 .9
+wait .1
+slide .65 .9 .5
+wait .3
+lift
+wait .4
+option up
+wait 1
+still end
