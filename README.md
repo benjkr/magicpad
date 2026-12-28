@@ -36,7 +36,7 @@ until you press **Esc** or switch to another app. Right Option still works as us
 
 As long as you hold Right Option, what you opened stays open. Lift your finger, put it down again and go on from where you were, like
 scrolling: turn the volume up further, swipe to one more song or go on through your apps. It doesn't matter where your finger comes down, unless it is on
-another control, which then takes over. Let go of the key to finish, and the popup closes right away. Only a pause symbol or a new song that has just come up stays until you could read it.
+another control, which then takes over. In Queue, that only happens at the top of the list, so that you don't leave it by accident. Let go of the key to finish, and the popup closes right away. Only a pause symbol or a new song that has just come up stays until you could read it.
 
 A popup shows what your finger does, with the cover of the song or video that is playing. On a slider, it is there as soon as you touch it. On a screen with a notch, the notch
 opens into it. On other screens it comes out of the upper edge like a drop, and melts back into it.

@@ -4,7 +4,8 @@
 /// thumb rests at the bottom: it takes over from one that rests on another control further down.
 ///
 /// A control that has done something stays open when the finger lifts, until the key is let go. The next finger goes on with it, like
-/// scrolling: on another control it switches to that one, and anywhere else it doesn't matter where it comes down.
+/// scrolling: on another control it switches to that one, and anywhere else it doesn't matter where it comes down. A long list keeps
+/// all fingers while it is somewhere below its start, because going through it takes several, and they come down anywhere.
 public struct ControlBoard {
     public struct Event: Equatable {
         public var kind: ControlKind
@@ -101,7 +102,9 @@ public struct ControlBoard {
         let free = touches.filter {
             $0.id != touchID && $0.y > own?.y ?? -.infinity && (open == nil || downSince[$0.id] != -.infinity)
         }
-        let highest = (controls.filter { $0.kind != kind } + [open].compactMap { $0 }).compactMap { control in
+        let isInList = (listPlace?.index ?? 0) > 0
+        let others = isInList ? [] : controls.filter { $0.kind != kind }
+        let highest = (others + [open].compactMap { $0 }).compactMap { control in
             let inside = free.filter(control.area.contains)
             return inside.count == 1 ? (control, inside[0]) : nil
         }.max { $0.1.y < $1.1.y }

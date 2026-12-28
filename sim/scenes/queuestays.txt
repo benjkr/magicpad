@@ -1,0 +1,48 @@
+# The queue stays while the key is held, also when the next finger comes down on another control: on the songs, and on the volume. Back at
+# the top of the list, the volume takes over. At the end, the key plays the song that is chosen.
+control volume 0 1 .8 1
+control songs 0 1 .56 .78
+control queue .3 .7 0 .54
+region 480 0 1120 630
+retina
+notch 190 32
+trackpad on
+wait .4
+option down
+wait .2
+touch .5 .48
+wait .4
+slide .5 .3 .6
+lift
+wait .5
+touch .5 .72
+wait .2
+slide .5 .58 .5
+still songs
+lift
+wait .5
+touch .5 .92
+wait .2
+slide .5 .8 .5
+still volume
+lift
+wait .7
+touch .5 .2
+wait .2
+slide .5 .9 1
+lift
+wait .6
+still top
+touch .3 .9
+wait .2
+slide .5 .9 .6
+still takesover
+lift
+wait .6
+touch .5 .48
+wait .3
+slide .5 .35 .5
+lift
+wait .4
+option up
+wait 2.2

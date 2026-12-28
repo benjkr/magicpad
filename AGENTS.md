@@ -76,6 +76,8 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 - A lifted finger isn't the end: a control that did something stays open until the key is let go (`isOpen` in `PadGesture`), and the next finger goes on
   with it. `GestureEvent.lifted` is the finger, `ended` is the key. What should only happen once, like choosing from a list, belongs to the end. The trackpad reports nothing
   without a finger, so `SlideTracker.check()` looks at the key meanwhile.
+- A finger on another control takes over from what is open. Only the queue keeps all fingers while a song below the first one is chosen: going through it takes
+  several fingers, and one that came down on Songs closed it, which looked like a bug to the user.
 - The arsenal is drawn twice, in the window and in the full screen that grows out of it. So it has no state of its own, only what is in `TrackpadModel`.
 - Show a panel that belongs in every space with `showInEverySpace()`. `.canJoinAllSpaces` alone isn't enough: on the user's Mac it left out
   apps that were in full screen before MagicPad started. The test Mac doesn't do that, so `spaces.py` can't catch it there unless that option is taken out.
@@ -152,7 +154,7 @@ ignores, so they exist only on that PC. Run them from that folder in Git Bash. T
    as long, and `python pickup.py slow dark` takes stills of dragging a control out of the arsenal, letting go and dragging it back.
    Before a release, also run `bash tools27.sh <project folder>`: it builds as if with the tools for macOS 27, which the test Mac doesn't have.
    `bash turn.sh python settest.py <name> dark` checks the tabs of the Settings window and the switches in General.
-   For Queue, `python nowsmd.py python queuetest.py <name>` checks it with `vmtest/fakespotify.py` in place of Spotify, which the test Mac doesn't have. `queuetest.py <name> <file>` uses a queue from a file.
+   For Queue, `python nowsmd.py python queuetest.py <name>` checks it with `vmtest/fakespotify.py` in place of Spotify, which the test Mac doesn't have. `queuetest.py <name> <file>` uses a queue from a file. `queuestay.py <name>` checks that it stays open when a finger comes down on another control.
    For Switch Apps, `switchtest.py`, `switchedge.py` and `switchspace.py` check with real apps what ends up in front. `python nowsmd.py python switchtouch.py <name>` checks that the row is there as soon as a finger touches. `switchfull.py` checks that the row is there over apps in full screen. `switchglass.py <name> dark` takes stills of the popup while the finger moves. `bash snapslow.sh <project folder>`, then `python snapslow.py snapslow dark`, takes them with the popup 8 times slower.
    `python nowsmd.py python windowtest.py <name>` checks the windows in Switch Apps with real windows (parts: `windows`, `more`, `off`, `short`). `bash snapslow.sh <project folder> <name>`, then
    `python nowsmd.py python windowglass.py <name> dark slow`, takes stills of how they open and how the glass flies up. `stickyglass.py` does the same with closer steps of how the glass sticks and flows. The copy has to be allowed under Accessibility and Screen Recording on the test Mac, once for each
@@ -200,7 +202,7 @@ python sim.py sheet ../build/sim/<name>-volume.mp4 3.5 4.2  # every frame betwee
   Mistakes are often only one frame long, and 30 leaves out every second one.
 - `--slow 8` is slow motion without another build, `--look light`, `--height 480` for a smaller video, `--out <folder>`.
 - `touch` rests a finger on Switch Apps, lifts it, and slides from there both ways, with the key let go in between.
-- `queue` goes through the queue, plays a song, moves one and throws one away. `queuewindow` adds the control and tries it. `nonotch` shows the popups on a screen that has no notch.
+- `queue` goes through the queue, plays a song, moves one and throws one away. `queuewindow` adds the control and tries it. `queuestays` puts the next finger down on other controls. `nonotch` shows the popups on a screen that has no notch.
   `notch 190 32` in a script gives the screen a notch.
 - `windows` goes up to the windows of an app in Switch Apps and down again. The glass there is best checked with `--slow 4` and `sheet`.
 - `permissions` goes from the first use of Switch Apps through the panel for its permissions to the windows. `override` is the same since macOS 27.3. In other scenes, everything is allowed. `badge` shows the badge in the Controls window and the drop with its text that is pulled out of it.
