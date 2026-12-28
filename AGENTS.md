@@ -46,6 +46,7 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 | `Sources/MagicPad/Overlay.swift` | The popup: a level, whose bar folds up into the play or pause symbol, skipped songs, and short messages. This decides what it shows, where and for how long: when the key is let go, a level goes at once, and what has only just come up stays until it could be read (`linger`). The user chose this instead of a setting for the delay. |
 | `Sources/MagicPad/Popup.swift`, `PopupLayout.swift` | The window of the popup, and where everything is on it: black out of the notch, or out of the upper edge of screens without one. |
 | `Sources/MagicPad/PopupView.swift`, `LevelBar.swift`, `Motion.swift` | What is on the popup, as layers. Core Animation moves it. |
+| `Sources/MagicPad/Sprint.swift` | The arrows of a skipped song: they duck, dash out at the front with a trail, and come back in from behind. The user chose this out of five designs. They fade out before the name of the song, which can be long. |
 | `Sources/MagicPad/NotchBody.swift` | Where the notch is, and the black shape that comes out of it |
 | `Sources/MagicPad/MeltingBody.swift` | The black shape where there is no notch: a drop that opens into the card, and melts back into the upper edge with the cover in its middle. It moves as if there was a notch, plus a short movement from the drop to there, because the user wants both to be done at the same time. It must never stop at a notch that isn't there, and the user found sliding out or only shrinking too plain. |
 | `Sources/MagicPad/NowPlaying.swift`, `HelperScript.swift` | The song that is playing and its cover, and the script in `osascript` that this and `PlaybackState.swift` ask |
@@ -209,6 +210,8 @@ python sim.py sheet ../build/sim/<name>-volume.mp4 3.5 4.2  # every frame betwee
 - `settings` goes through the tabs of the Settings window, and what the demos in General play with each switch off and on.
 - `rest` shows the popup when a finger only touches a slider, and taps on it.
 - `close` shows how the popup closes after a slide, a quick tap and a quick swipe.
+- `skip` shows how the arrows sprint when songs are skipped, at the end 4 times slower. `sim/scenes/skips.swift` has the same close up, also with a long name (`long`), without a notch (`plain`) and
+  without a song (`unknown`), and with a second swipe while the arrows run (`hasty`, `early`).
 - `stay` shows what stays when the finger lifts, on a screen with a notch: sliding on, swipes, Switch Apps, and letting go of the key.
 - A scene is a text file in `sim/scenes` with steps like `open`, `move tile:brightness .4`, `press`, `touch .2 .9` and `slide .7 .9 .8`. `python sim.py help` lists them.
   To show a single view, or a design that isn't in the app yet, write a scene in Swift, like `sim/scenes/example.swift`.
