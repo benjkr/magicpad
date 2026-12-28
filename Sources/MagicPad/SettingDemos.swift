@@ -212,7 +212,7 @@ struct JumpPicture: View {
 
 // MARK: Show Windows in Switch Apps
 
-/// A finger goes through a row of apps, and up to the windows of one of them if they are shown.
+/// A finger goes through a row of apps, and down to the windows of one of them if they are shown.
 @MainActor
 final class WindowsDemo {
     private let finger = DemoFinger(Control(.apps, area: PadArea(left: 0.06, right: 0.94, bottom: 0.14, top: 0.86)))
@@ -223,7 +223,8 @@ final class WindowsDemo {
     private weak var row: AppRowContent?
     private static let names = ["Safari", "Mail", "Notes", "Music", "Photos"]
     private static let chosen = 2
-    private static let titles = ["Garden Plan", "Pancakes", "Trip to Rome"]
+    /// More would not fit below the app in this small picture.
+    private static let titles = ["Garden Plan", "Trip to Rome"]
     private static let windows = titles.enumerated().map { AppWindows.Window.drawn(UInt32.max - 1 - UInt32($0), $1) }
     private lazy var icons = Self.names.map { name -> CGImage? in
         let path = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.\(name)")?.path ?? "/System/Applications/\(name).app"
@@ -237,9 +238,9 @@ final class WindowsDemo {
         func app(_ index: Int) -> @MainActor () -> Bool { { (finger.board.reach?.choice.index ?? 0) == index } }
         func window(_ index: Int) -> @MainActor () -> Bool { { finger.board.partReach?.choice.index == index } }
         let last = Self.windows.count - 1
-        finger.play([.wait(0.6), .touch(x: 0.3, y: 0.36), .wait(0.6)] + (showsWindows == true ? [
-            .slide(x: 0.2, y: 0, until: app(Self.chosen)), .wait(0.6), .slide(x: 0, y: 0.18) { finger.board.partReach != nil }, .wait(0.5),
-            .slide(x: 0.16, y: 0, until: window(last)), .wait(1), .slide(x: 0, y: -0.18) { finger.board.partReach == nil }, .wait(0.4),
+        finger.play([.wait(0.6), .touch(x: 0.3, y: 0.64), .wait(0.6)] + (showsWindows == true ? [
+            .slide(x: 0.2, y: 0, until: app(Self.chosen)), .wait(0.6), .slide(x: 0, y: -0.18) { finger.board.partReach != nil }, .wait(0.5),
+            .slide(x: 0.16, y: 0, until: window(last)), .wait(1), .slide(x: 0, y: 0.18) { finger.board.partReach == nil }, .wait(0.4),
             .slide(x: -0.2, y: 0, until: app(0)),
         ] : [
             .slide(x: 0.2, y: 0, until: app(Self.names.count - 2)), .wait(0.6), .slide(x: -0.2, y: 0, until: app(1)), .wait(0.6),

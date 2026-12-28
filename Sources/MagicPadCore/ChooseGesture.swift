@@ -17,7 +17,7 @@ public struct Reach: Equatable, Sendable {
     public var position: Double
     /// How far the finger went on past the end since the last time. In steps, and less than 0 at the start of the row.
     public var past: Double
-    /// How much of the way up to the parts the finger has gone, or of the way down from them. 1 is there.
+    /// How much of the way to the parts the finger has gone, or of the way back from them. 1 is there.
     public var climb: Double
 
     public init(choice: Choice, position: Double, past: Double = 0, climb: Double = 0) {
@@ -34,7 +34,7 @@ public struct Reach: Equatable, Sendable {
 /// What the chosen thing consists of, like the windows of an app.
 public struct Parts: Equatable, Sendable {
     public var count: Int
-    /// The one the finger gets to first when it goes up to them.
+    /// The one the finger gets to first when it goes to them.
     public var first: Int
 
     public static let none = Parts(count: 0, first: 0)
@@ -52,9 +52,11 @@ public struct Parts: Equatable, Sendable {
 /// on without anything happening, and turning around works at once. That makes going back and forth between two a matter of
 /// millimeters. Coming back, it also stops at the first one, however far the finger goes. After a pause there, both ways are open again.
 ///
-/// If the one that is chosen has several parts, the finger can go up to them, and goes through those until it comes
-/// down again. They stay in their order, so there it matters which way it goes. On an upright control, up is
+/// If the one that is chosen has several parts, the finger can go down to them, and goes through those until it comes
+/// back up. They stay in their order, so there it matters which way it goes. On an upright control, they are
 /// to the side of the trackpad with more room.
+///
+/// In here, the way to the parts is always up, and `height` is measured in that direction.
 ///
 /// When the finger lifts, all of this stays as it is. The next one goes on from there with steps of the same length, like
 /// scrolling, wherever it comes down.
@@ -317,15 +319,16 @@ public struct ChooseGesture: PadGesture {
 
     // MARK: Up to the parts and down again
 
-    /// How high a finger is, in the same measure as its position. See `ChooseGesture`.
+    /// How far a finger is from the edge across from the parts, in the same measure as its position. The parts are below the row.
     private func height(of touch: Touch) -> Double {
-        let height = area.axis.other.position(of: touch)
-        return area.axis == .upright && area.left + area.right > 1 ? 1 - height : height
+        let position = area.axis.other.position(of: touch)
+        return area.axis == .across ? top - position : area.left + area.right > 1 ? 1 - position : position
     }
+
+    private var top: Double { area.axis == .across ? 1 / PadAxis.proportion : 1 }
 
     /// Shorter where the finger would run into the edge of the trackpad.
     private func climb(from height: Double) -> Double {
-        let top = area.axis == .across ? 1 / PadAxis.proportion : 1
         return min(max((top - 0.02 - height) * 0.6, Self.shortestClimb), Self.climb)
     }
 

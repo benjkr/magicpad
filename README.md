@@ -48,7 +48,7 @@ Good to know:
   fixed scale: one end is 0% and the other 100%. If you turn a low, wide slider upright, your finger can go on past its end.
 - Pressing the volume plays or pauses whatever is playing: the volume bar in the popup folds up into a play or pause symbol,
   depending on what you just did. A press also mutes on Microphone, and turns Night Shift on or off.
-- On Switch Apps, put your finger down anywhere, and a row with your apps is there. Slide to the right: a few millimeters bring back the app you used last, going on brings
+- On Switch Apps, put your finger down anywhere, and your apps come out from behind the notch, to its left and right. Without a notch, they come out of the upper edge of the screen. Slide to the right: a few millimeters bring back the app you used last, going on brings
   up older ones, and turning around goes back. Slide to the left to go straight to the last one in the row, and on from there. Let go of the key to stay in an app. The glass around the icon shows where you are, and flows along with your finger. Apps without a window
   are left out. All windows of an app come along. On a shorter control, the way through all apps is shorter too.
 - Switch Apps can also pick a single window. After you use it for the first time, a small panel offers this and takes you to the
@@ -57,7 +57,7 @@ Good to know:
   app could do with it, and there is no smaller choice for all apps. MagicPad only lists your windows and brings them to the front. With
   **Choose Apps** instead, it works for the apps you add there and set to Always. The panel
   notices by itself when you did. **Not Now** ends it for good. Later, you can turn on **Show Windows in Switch Apps** in the settings, under **General**,
-  once Switch Apps is on the trackpad. If macOS doesn't allow it, there is a button next to it that opens the panel again. While something isn't allowed, Switch Apps also has a small badge in the window with your controls: click it to see what is missing and to allow it. Once it is allowed, an app with several windows has a white dot below its icon for each of them (dark ones in light mode), and its windows open above the icon. Move your finger up a little to go through them, and down again to
+  once Switch Apps is on the trackpad. If macOS doesn't allow it, there is a button next to it that opens the panel again. While something isn't allowed, Switch Apps also has a small badge in the window with your controls: click it to see what is missing and to allow it. Once it is allowed, an app with several windows has a white dot below its icon for each of them, and its windows open below the icon. Move your finger down a little to go through them, and up again to
   go on with the apps. It shows the windows in the space where you are, and minimized ones. Screen Recording,
   the other permission in the panel, is optional: it is for the small pictures of the windows. Without it, they are drawings. The pictures stay on your Mac, are only taken while
   you use Switch Apps, and are never saved: they are only in memory, and gone a minute after you last used it.

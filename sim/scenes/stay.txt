@@ -1,5 +1,5 @@
 # While the key is held, everything stays open: sliding on after lifting the finger, a few swipes, and Switch Apps with a finger that lifts
-# in the middle, also up at the windows. Letting go of the key closes it.
+# in the middle, also down at the windows. Letting go of the key closes it.
 notch 190 32
 control volume 0 1 .78 1
 control songs 0 1 .5 .74
@@ -73,11 +73,11 @@ slide .5 .32 .6
 wait .4
 lift
 wait .8
-touch .4 .28
+touch .4 .36
 wait .2
-slide .29 .28 .7
+slide .29 .36 .7
 wait .5
-slide .29 .36 .3
+slide .29 .28 .3
 wait .4
 lift
 wait .5

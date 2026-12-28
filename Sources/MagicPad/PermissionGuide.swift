@@ -347,8 +347,8 @@ private struct GuideView: View {
             return "Click +, MagicPad and Override System Protections. Then OK five times, and Allow."
         }
         return model.isReady
-            ? "It's ready. On an app with several windows, move your finger up to go to one of them."
-            : "Move your finger up on an app to go to one of its windows. macOS needs your OK for this."
+            ? "It's ready. On an app with several windows, move your finger down to go to one of them."
+            : "Move your finger down on an app to go to one of its windows. macOS needs your OK for this."
     }
 
     private var promise: String {

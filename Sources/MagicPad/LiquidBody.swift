@@ -7,7 +7,7 @@ import MagicPadCore
 /// picture on the screen without that: the blur stays as it is, and only the line around it is new.
 final class LiquidBody: NSView {
     enum Kind {
-        /// What the icons are on.
+        /// What other things are on, like the songs of the queue.
         case ground
         /// Lies on the ground, around the chosen one. Its edge catches more light, and it is brighter.
         case drop
