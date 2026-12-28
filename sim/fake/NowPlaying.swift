@@ -19,6 +19,8 @@ final class NowPlaying: @unchecked Sendable {
     var number: Int? = 0
     /// The song is known, but not its cover: the player's icon is shown.
     var isLate = false
+    /// Instead of the names of the songs.
+    var title: String?
     private lazy var songs: [Song] = ([("Night Drive", "The Paper Moons", 0), ("Golden Hour Letters", "Ada Fields", 1)] as [(String, String, Int)]).map { title, artist, look in
         let cover = Self.drawCover(look)
         return Song(id: title, title: title, artist: artist, cover: cover, glow: Self.glow(of: cover))
@@ -27,6 +29,9 @@ final class NowPlaying: @unchecked Sendable {
     func start() {}
     func look(_ completion: @escaping @MainActor (Song?) -> Void) {
         var song = number.map { songs[$0 % songs.count] }
+        if let title, let known = song {
+            song = Song(id: known.id, title: title, artist: known.artist, cover: known.cover, glow: known.glow)
+        }
         if isLate, let known = song {
             var frame = CGRect(x: 0, y: 0, width: 256, height: 256)
             let icon = NSWorkspace.shared.icon(forFile: "/System/Applications/Music.app").cgImage(forProposedRect: &frame, context: nil, hints: nil)
