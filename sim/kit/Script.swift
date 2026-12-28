@@ -74,7 +74,7 @@ final class Script {
         // Like a trackpad, which reports for as long as a finger is on it.
         if finger != nil || hadFinger { Trackpads.onFrame?(1, finger.map { [Touch(id: 1, x: $0.x, y: $0.y)] } ?? []) }
         hadFinger = finger != nil
-        picture?.show(finger: finger, isHeld: Fake.isOptionHeld)
+        picture?.show(finger: finger, isLeftHeld: Fake.isLeftOptionHeld, isRightHeld: Fake.isRightOptionHeld)
     }
 
     private func perform(_ line: [String], _ time: Double) {
@@ -82,7 +82,8 @@ final class Script {
         switch line[0] {
         case "wait": waitsUntil = time + numbers[0]
         case "open": delegate.perform(NSSelectorFromString("showSettings"))
-        case "option": Fake.isOptionHeld = line[1] == "down"
+        case "option":
+            if line.last == "left" { Fake.isLeftOptionHeld = line[1] == "down" } else { Fake.isRightOptionHeld = line[1] == "down" }
         case "touch": finger = CGPoint(x: numbers[0], y: numbers[1])
         case "slide":
             motion = (finger!, CGPoint(x: numbers[0], y: numbers[1]), time, time + (numbers.count > 2 ? numbers[2] : 0.4), { [self] in finger = $0 })
@@ -177,13 +178,14 @@ private final class PadPicture {
         }
     }
 
-    func show(finger: CGPoint?, isHeld: Bool) {
+    func show(finger: CGPoint?, isLeftHeld: Bool, isRightHeld: Bool) {
+        let isHeld = isLeftHeld || isRightHeld
         simAtOnce {
             dot.isHidden = finger == nil
             if let finger { dot.position = CGPoint(x: finger.x * size.width, y: finger.y * size.height) }
             ring.position = dot.position
             ring.isHidden = finger != nil || !isHeld || dot.position == .zero
-            key.string = isHeld ? "right ⌥ held" : "right ⌥"
+            key.string = isLeftHeld && isRightHeld ? "both ⌥ held" : isLeftHeld ? "left ⌥ held" : isRightHeld ? "right ⌥ held" : "⌥"
             key.opacity = isHeld ? 1 : 0.4
         }
     }

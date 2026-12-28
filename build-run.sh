@@ -43,7 +43,7 @@ if pkill -a -x MagicPad; then
     while pgrep -a -x MagicPad >/dev/null; do sleep 0.2; done
 fi
 if [ "${1:-}" = --debug ]; then
-    echo "Hold right Option and slide along the top of the trackpad. Press Control-C to quit."
+    echo "Hold Option and slide along the top of the trackpad. Press Control-C to quit."
     exec build/MagicPad.app/Contents/MacOS/MagicPad --debug
 fi
 open "$app"

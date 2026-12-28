@@ -131,13 +131,14 @@ final class SettingsWindow {
     }
     private var nextUpdate: DispatchWorkItem?
 
-    /// Shows the key on the keyboard as it is, for as long as the window is open.
+    /// Shows both keys on the keyboard as they are, for as long as the window is open.
     private func watchKey() {
         keyWatch?.invalidate()
         keyWatch = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] timer in
             MainActor.assumeIsolated {
                 guard let self, self.window.isVisible else { return timer.invalidate() }
-                self.model.isKeyHeld.set(RightOption.isHeld)
+                self.model.isLeftKeyHeld.set(OptionKeys.isLeftHeld)
+                self.model.isRightKeyHeld.set(OptionKeys.isRightHeld)
             }
         }
     }
@@ -297,8 +298,8 @@ final class TrackpadModel: ObservableObject {
     let touches = Live<[Touch]>([])
     let slidingFinger = Live<Int32?>(nil)
     let activity = Live(Activity.idle)
-    /// Whether right Option is held, for the key on the keyboard.
-    let isKeyHeld = Live(false)
+    /// Whether each Option key is held, for the keyboard.
+    let isLeftKeyHeld = Live(false), isRightKeyHeld = Live(false)
 
     /// What the text is about.
     enum Activity: Equatable {
@@ -492,7 +493,7 @@ final class TrackpadModel: ObservableObject {
         }
         switch activity.value {
         case .outside: return ("Touch a Control", "The dot in the middle of your finger has to be inside it.")
-        case .on(let kind): return ("Hold Right Option and \(kind.gesture.verb)", kind.hint(axis(of: kind)))
+        case .on(let kind): return ("Hold Option and \(kind.gesture.verb)", kind.hint(axis(of: kind)))
         case .severalFingers: return ("Use One Finger", "Every control is used with a single finger.")
         default: return ("Touch the Trackpad", "Your fingers show up here.")
         }

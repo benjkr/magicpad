@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The faded keyboard above the trackpad in the window, in its real size next to it. It shows where the trackpad is, and
-/// which key to hold: all others are blank.
+/// which keys to hold, one or the other: all others are blank.
 struct KeyboardBackdrop: View {
     @ObservedObject var model: TrackpadModel
 
@@ -20,7 +20,8 @@ struct KeyboardBackdrop: View {
         ZStack {
             ZStack {
                 // Shines through between the keys.
-                KeyLight(unit: unit, isHeld: model.isKeyHeld)
+                KeyLight(unit: unit, key: Keys.leftOption, isHeld: model.isLeftKeyHeld)
+                KeyLight(unit: unit, key: Keys.rightOption, isHeld: model.isRightKeyHeld)
                 BlankKeys(unit: unit)
             }
             .mask(alignment: .bottom) {
@@ -40,7 +41,8 @@ struct KeyboardBackdrop: View {
                             .frame(height: Self.gap - 2).offset(y: Self.gap - 2)
                     }
             }
-            OptionKey(unit: unit, isHeld: model.isKeyHeld)
+            OptionKey(unit: unit, isLeft: true, isHeld: model.isLeftKeyHeld)
+            OptionKey(unit: unit, isLeft: false, isHeld: model.isRightKeyHeld)
         }
         .frame(width: size.width, height: size.height)
         .position(x: layout.smallPadCenter.x, y: bottom - size.height / 2)
@@ -54,7 +56,7 @@ struct KeyboardBackdrop: View {
             // and of the arsenal.
             LinearGradient(
                 stops: [
-                    .init(color: .clear, location: 0), .init(color: .white, location: 0.09),
+                    .init(color: .clear, location: 0), .init(color: .white, location: 0.035),
                     .init(color: .white, location: 0.965), .init(color: .clear, location: 1),
                 ],
                 startPoint: .leading, endPoint: .trailing)
@@ -64,24 +66,27 @@ struct KeyboardBackdrop: View {
     }
 }
 
-/// The lowest rows of a MacBook's keyboard, counted in keys from the upper left corner.
+/// The lowest rows of a MacBook's keyboard, counted in keys from the upper left corner. Only the space bar is one key shorter:
+/// otherwise the left Option key would lie outside of the window. So both are equally far from the middle.
 private enum Keys {
     static let columns: CGFloat = 14.5
     static let rows: CGFloat = 3
-    static let option = CGRect(x: 10.5, y: 2, width: 1, height: 1)
+    static let leftOption = CGRect(x: 3, y: 2, width: 1, height: 1)
+    static let rightOption = CGRect(x: 10.5, y: 2, width: 1, height: 1)
 
     static let blank: [CGRect] = {
         let widths: [[CGFloat]] = [
             [1.75] + Array(repeating: 1, count: 11) + [1.75],
             [2.25] + Array(repeating: 1, count: 10) + [2.25],
-            [1, 1, 1, 1.25, 5, 1.25],
+            [1, 1, 1, 1, 1.25, 4, 1.25],
         ]
         var keys = [CGRect(x: 11.5, y: 2.5, width: 1, height: 0.5), CGRect(x: 12.5, y: 2, width: 1, height: 0.5),
                     CGRect(x: 12.5, y: 2.5, width: 1, height: 0.5), CGRect(x: 13.5, y: 2.5, width: 1, height: 0.5)]
         for (row, widths) in widths.enumerated() {
             var x: CGFloat = 0
             for width in widths {
-                keys.append(CGRect(x: x, y: CGFloat(row), width: width, height: 1))
+                let key = CGRect(x: x, y: CGFloat(row), width: width, height: 1)
+                if key != leftOption { keys.append(key) }
                 x += width
             }
         }
@@ -131,16 +136,17 @@ private struct BlankKeys: View {
     }
 }
 
-/// The light under the keys. It runs from right Option through the whole keyboard when that goes down, and calms down
+/// The light under the keys. It runs from an Option key through the whole keyboard when that goes down, and calms down
 /// while it is held. The user chose it soft, white and without any light at rest.
 private struct KeyLight: View {
     let unit: CGFloat
+    let key: CGRect
     @ObservedObject var isHeld: Live<Bool>
     /// White, as on a MacBook.
     static let color = Color(white: 0.96)
 
     var body: some View {
-        let key = Keys.frame(Keys.option, unit: unit), isOn = isHeld.value
+        let key = Keys.frame(key, unit: unit), isOn = isHeld.value
         let reach = unit * 11
         RadialGradient(
             stops: [
@@ -174,16 +180,17 @@ private struct Fire: ViewModifier, Animatable {
     }
 }
 
-/// The right Option key: the only one that says what it is. It goes down while it is held, and light comes out around it.
+/// An Option key: only these two say what they are. It goes down while it is held, and light comes out around it.
 private struct OptionKey: View {
     let unit: CGFloat
+    let isLeft: Bool
     @ObservedObject var isHeld: Live<Bool>
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let isDark = colorScheme == .dark, isOn = isHeld.value
         let cap = Cap(isDark: isDark)
-        let frame = Keys.frame(Keys.option, unit: unit)
+        let frame = Keys.frame(isLeft ? Keys.leftOption : Keys.rightOption, unit: unit)
         let shape = RoundedRectangle(cornerRadius: Keys.radius(unit), style: .continuous)
         let press = Animation.easeOut(duration: isOn ? 0.06 : 0.16)
         ZStack {
@@ -215,10 +222,11 @@ private struct OptionKey: View {
         .position(x: frame.midX, y: frame.midY)
     }
 
+    /// As on a MacBook, the symbol is on the side of the space bar.
     private func legend(_ ink: Color) -> some View {
         VStack(spacing: 0) {
             Image(systemName: "option").font(.system(size: unit * 0.2, weight: .medium))
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: isLeft ? .trailing : .leading)
             Spacer(minLength: 0)
             Text("option").font(.system(size: unit * 0.165, weight: .medium)).fixedSize()
         }
