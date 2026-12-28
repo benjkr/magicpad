@@ -1,6 +1,7 @@
-# Switch Apps with windows: to an app that has three, up to them, through them, down again, on to the next app and up there too
+# Switch Apps with windows: to an app that has three, down to them, through them, back up, on to the next app and down there too
 control apps .25 .75 .3 .58
-region 400 620 1240 460
+region 400 0 1240 460
+notch 190 32
 retina
 trackpad on
 wait .3
@@ -10,25 +11,25 @@ wait .4
 slide .50 .42 .25
 wait .7
 still open
-slide .50 .51 .2
+slide .50 .33 .2
 wait .6
-still up
-slide .59 .51 .45
+still there
+slide .59 .33 .45
 wait .5
 still across
-slide .68 .51 .45
+slide .68 .33 .45
 wait .5
-slide .59 .51 .4
+slide .59 .33 .4
 wait .4
 slide .59 .42 .25
 wait .5
-still down
+still back
 slide .645 .42 .35
 wait .6
-slide .645 .51 .2
+slide .645 .33 .2
 wait .5
 still next
-slide .72 .51 .4
+slide .72 .33 .4
 wait .7
 lift
 wait .1

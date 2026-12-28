@@ -2,6 +2,7 @@
 control apps .25 .75 .3 .58
 undecided
 region 400 0 1520 1080
+notch 190 32
 trackpad on
 wait .3
 option down
@@ -40,7 +41,7 @@ touch .45 .42
 wait .3
 slide .54 .42 .3
 wait .4
-slide .54 .51 .2
+slide .54 .33 .2
 wait .7
 still windows
 lift

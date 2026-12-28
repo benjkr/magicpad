@@ -5,12 +5,6 @@ import AppKit
 final class WindowDots: CALayer {
     private static let size: CGFloat = 4.5, step: CGFloat = 8, most = 6
     private var count = 0
-    /// White can't be seen on light glass, so there they are dark, like the names.
-    var isDark = true {
-        didSet { sublayers?.forEach { $0.backgroundColor = color } }
-    }
-
-    private var color: CGColor { isDark ? .white : CGColor(gray: 0, alpha: 0.8) }
 
     /// They get smaller together with the icon. Only call this without animations.
     func show(_ new: Int, scale: CGFloat) {
@@ -28,7 +22,7 @@ final class WindowDots: CALayer {
                 dot.bounds.size = CGSize(width: side, height: side)
                 dot.position.x = (CGFloat(index) - CGFloat(dots - 1) / 2) * Self.step
                 dot.cornerRadius = side / 2
-                dot.backgroundColor = color
+                dot.backgroundColor = .white
                 addSublayer(dot)
             }
         }

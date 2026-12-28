@@ -177,7 +177,7 @@ final class AppSwitcher: @unchecked Sendable {
 
     // MARK: Windows of an app
 
-    /// Whether the finger can go up to the windows of an app. Only works once the user has allowed it in macOS.
+    /// Whether the finger can go down to the windows of an app. Only works once the user has allowed it in macOS.
     var showsWindows: Bool {
         get { lock.withLock { asksForWindows } }
         set {

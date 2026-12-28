@@ -81,7 +81,7 @@ struct GeneralPage: View {
             SettingCard(
                 title: "Show Windows in Switch Apps",
                 detail: !hasApps ? "Put Switch Apps on the trackpad to use this."
-                    : missing?.detail(needsOverride: Permission.needsOverride) ?? "Move your finger up on an app to pick a window.",
+                    : missing?.detail(needsOverride: Permission.needsOverride) ?? "Move your finger down on an app to pick a window.",
                 isOn: Binding(get: { showsWindows.value }, set: { model.onShowsWindows?($0) }),
                 isAvailable: hasApps, allow: missing == nil ? nil : { model.onAllowMissing?() }
             ) { WindowsPicture(demo: model.windowsDemo, showsWindows: showsWindows.value) }
