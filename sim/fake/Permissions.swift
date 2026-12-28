@@ -9,6 +9,7 @@ enum Permission: String, CaseIterable, Sendable {
     static var states: [Permission: PermissionState] = [.accessibility: .allowed, .screenRecording: .allowed]
     static var needsOverride = false
     var state: PermissionState { Self.states[self] ?? .missing }
+    static func forgetOldVersions() {}
     func request() {}
     func openSettings() {}
     static func answerIfAsked() {}

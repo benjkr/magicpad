@@ -9,6 +9,7 @@ var targets: [Target] = [
 // The gesture logic has no Apple dependencies, so its tests also run on Linux.
 #if os(macOS)
 targets.append(.executableTarget(name: "MagicPad", dependencies: ["MagicPadCore"]))
+targets.append(.executableTarget(name: "MagicPadPictures"))
 #endif
 
 let package = Package(

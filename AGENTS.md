@@ -38,7 +38,9 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 | `Sources/MagicPadCore/StickyDrop.swift` | The drop of glass around the chosen one: a body, which leans toward the finger, and a tail that comes just behind. It gets a little longer on its way but stays one drop: with a tail that held on and a thread that tore, the user found it way too sticky. To the windows, it goes down first and then to the side. The core calls the way to the windows up, whichever way it is on the screen: only `height(of:)` in `ChooseGesture.swift` says that the finger goes down for it. |
 | `Sources/MagicPadCore/SongList.swift` | Queue: what Spotify's program says, how the list is after a change, and what to tell it. The queue can change while a finger is on it, so commands go by the song and not by its place. |
 | `Sources/MagicPad/SongQueue.swift` | Queue: runs `spotify_cli` from inside Spotify's app, which nothing documents, and keeps track of what comes next. One run takes a while, so the list is read before it is needed. |
-| `Sources/MagicPad/ForeignProgram.swift` | Runs a program of another app, like `spotify_cli`, without passing on what the user has allowed MagicPad |
+| `Sources/MagicPad/Program.swift` | The only way in which MagicPad starts other programs: without passing on what the user has allowed it, and if wanted only with the right signature, as for `spotify_cli` |
+| `Sources/MagicPad/Sealed.swift` | The installer and the settings that are inside MagicPad's program, where nobody can change them |
+| `Sources/MagicPad/Pictures.swift`, `Sources/MagicPadPictures` | Opens covers in a small program of its own, which has no permissions and shuts itself in. MagicPad only gets the pixels. |
 | `Sources/MagicPad/SongCovers.swift` | Queue: the covers, from Spotify's public address for link previews. Only for the songs that can be seen and a few more. |
 | `Sources/MagicPad/QueueDrawer.swift`, `QueueView.swift` | Queue: the popup, a black card out of the notch and a drawer of glass behind it. Rows exist only while they can be seen, and their texts are drawn once. |
 | `Sources/MagicPad/RowMotion.swift` | Moving for every picture on the screen, and the springs of what else moves in the popup |
@@ -49,7 +51,7 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 | `Sources/MagicPad/Sprint.swift` | The arrows of a skipped song: they duck, dash out at the front with a trail, and come back in from behind. The user chose this out of five designs. They fade out before the name of the song, which can be long. |
 | `Sources/MagicPad/NotchBody.swift` | Where the notch is, and the black shape that comes out of it |
 | `Sources/MagicPad/MeltingBody.swift` | The black shape where there is no notch: a drop that opens into the card, and melts back into the upper edge with the cover in its middle. It moves as if there was a notch, plus a short movement from the drop to there, because the user wants both to be done at the same time. It must never stop at a notch that isn't there, and the user found sliding out or only shrinking too plain. |
-| `Sources/MagicPad/NowPlaying.swift`, `HelperScript.swift` | The song that is playing and its cover, and the script in `osascript` that this and `PlaybackState.swift` ask |
+| `Sources/MagicPad/NowPlaying.swift`, `Helper.swift` | The song that is playing and its cover, and a program that stays open to answer questions, like the script in `osascript` that this and `PlaybackState.swift` ask |
 | `Sources/MagicPad/OwnSpace.swift` | A space of its own above all others, so that the popup and what catches clicks are also there over apps in full screen |
 | `Sources/MagicPad/OptionKeys.swift` | Whether an Option key is held. Either one works, the user wants both. |
 | `Sources/MagicPad/Trackpads.swift` | Fingers, from the private MultitouchSupport framework |
@@ -64,8 +66,9 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 | `Sources/MagicPad/Arsenal.swift` | The panel with all controls, next to the trackpad. What is on the trackpad leaves its place there empty. |
 | `Sources/MagicPad/Glass.swift`, `LiveBlur.swift` | Glass and blur |
 | `Sources/MagicPad/Updater.swift`, `UpdateBubble.swift`, `UpdateNotification.swift` | Check for Updates |
-| `assets/install.sh` | Puts a finished MagicPad in the place of the installed one, if its signature is right, and brings the old one back if the new one doesn't keep running. It is inside the app for the updater, and `build-run.sh --install` runs it too. |
+| `assets/install.sh` | Puts a finished MagicPad in the place of the installed one, if its signature is right, and brings the old one back if the new one doesn't keep running. `build.sh` puts it inside MagicPad's program for the updater, and `build-run.sh --install` runs it too. |
 | `release/release.py`, `sign.swift` | Builds, signs and publishes a release, see below |
+| `release/attacks` | Tries to get what the user has allowed MagicPad. Every release has to withstand it. |
 | `Sources/MagicPad/SystemInfo.swift` | What Copy for Agent says about the Mac when an update fails |
 
 - It has to build with Apple's command line tools alone, without Xcode, and run on macOS 13 or later. Put newer
@@ -103,17 +106,24 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
   macOS opens its own question the first time, and only that adds MagicPad to the list. Two of these questions would cover each other, so `PermissionGuide` waits for the first.
 - A program that is running may not hear that it was just allowed to record the screen. So `Permissions.swift` starts a second MagicPad with `--may-record`, which only answers that and quits.
 - macOS gives what the user has allowed MagicPad to every app that fits the requirement in its signature. In a release, that is the identifier and the certificate, whose
-  SHA-1 is `ReleaseCertificate` in `Info.plist`. If one of these changes, macOS forgets the permissions, and installed copies refuse the update. So never change them. `build.sh`
+  SHA-1 is `ReleaseCertificate` in `Info.plist`, and that the version isn't older than `PermissionsSince`. If one of the first two changes, macOS forgets the permissions, and installed copies refuse the update. So never change them. `build.sh`
   only signs with the identifier, which any program can use, so never allow such a copy anything on the user's Mac.
 - Whoever gets into MagicPad gets what the user has allowed it: the screen, and since macOS 27.3 everything. So:
   - Never save pictures or titles of windows, and never print them outside `#if DEV_BUILD`: anyone can start MagicPad with `--debug`.
   - Keep the hardened runtime in `build.sh`. Without it, any program can load code into MagicPad.
-  - What MagicPad starts with `Process` counts as MagicPad. Only do that with Apple's programs and full paths, and use `ForeignProgram` for all others.
+  - What an app starts with `Process` counts as that app and gets its permissions, also if someone has exchanged the file. So never use it: `Program` is for everything, also for Apple's programs.
+  - macOS doesn't stop other programs from changing the files in MagicPad.app, not even in Applications, and the permissions stay. Only the program itself is safe, because macOS
+    ends it when it gets to a part that was changed. So never run a script from the app or trust a file in it. What decides something belongs in `Sealed`.
+  - Never open a picture, or anything else that comes from outside and isn't plain text, in MagicPad itself. Any website that plays something decides what its cover is. Use `Pictures`.
+  - Old versions have the right certificate too. If one had a hole that gives away the permissions, raise `PermissionsSince` to the version that closes it. Then macOS doesn't take older ones
+    for MagicPad any more. The user has to allow it again once, so only do it for that. 0.12.0 did, because before it, a changed `install.sh` got everything.
+  - Check a new way to attack in `release/attacks`, with a control that shows that the attack works on something that isn't protected.
   - The user decided that updates are built and signed on this PC and not on their Mac: a program that runs there as the user could change the source during a build.
-    The key of the certificate is in `~/.magicpad` on this PC, encrypted for the Windows user. Never copy it anywhere, print it, or put it in the project, on GitHub or in a file on the Mac.
+    The key of the certificate is in `~/.magicpad` on this PC, encrypted for the Windows user and with a password that only the user knows. Never ask for it in the chat, and never copy the key anywhere, print it, or put it in the project, on GitHub or in a file on the Mac.
   - `install.sh` trusts nothing about a download but its signature, and then checks that its version is the promised one, because an old release has the right signature too.
     The hash in the release finds damaged downloads. It can't stop someone who can change the release, because that person can change the hash as well.
-  - What was allowed for a MagicPad without the certificate (up to 0.8.0) counts for its name alone, so `install.sh` resets it once.
+  - macOS remembers the requirement from when the user allowed something. What was allowed for a MagicPad without the certificate (up to 0.8.0) counts for its name alone, and before
+    `PermissionsSince` for all old versions. So `install.sh` resets it once, and the new version does it itself when it starts, for updates that an older `install.sh` has done.
 - macOS says that a minimized window is a dialog (`AXDialog`), and doesn't list windows in other spaces.
 - Responsiveness is the point of this app. The path from finger to volume never waits for the main thread. A call to
   the audio system can take longer than the time between two finger reports, so never make one on the main thread. If something falls
@@ -156,7 +166,7 @@ ignores, so they exist only on that PC. Run them from that folder in Git Bash. T
    as long, and `python pickup.py slow dark` takes stills of dragging a control out of the arsenal, letting go and dragging it back.
    Before a release, also run `bash tools27.sh <project folder>`: it builds as if with the tools for macOS 27, which the test Mac doesn't have.
    `bash turn.sh python settest.py <name> dark` checks the tabs of the Settings window and the switches in General.
-   For Queue, `python nowsmd.py python queuetest.py <name>` checks it with `vmtest/fakespotify.py` in place of Spotify, which the test Mac doesn't have. `queuetest.py <name> <file>` uses a queue from a file. `queuestay.py <name>` checks that it stays open when a finger comes down on another control.
+   For Queue, `python nowsmd.py python queuetest.py <name>` checks it with `vmtest/fakespotify.py` in place of Spotify, which the test Mac doesn't have. `queuetest.py <name> <file>` uses a queue from a file. `queuestay.py <name>` checks that it stays open when a finger comes down on another control. `bash turn.sh python covertest.py <name>` checks covers, with real ones from the internet, and a false Spotify.
    For Switch Apps, `switchtest.py`, `switchedge.py` and `switchspace.py` check with real apps what ends up in front. `python nowsmd.py python switchtouch.py <name>` checks that the row is there as soon as a finger touches. `switchfull.py` checks that the row is there over apps in full screen. `switchglass.py <name> dark` takes stills of the popup while the finger moves. `bash snapslow.sh <project folder>`, then `python snapslow.py snapslow dark`, takes them with the popup 8 times slower.
    `python nowsmd.py python windowtest.py <name>` checks the windows in Switch Apps with real windows (parts: `windows`, `more`, `off`, `short`). `bash snapslow.sh <project folder> <name>`, then
    `python nowsmd.py python windowglass.py <name> dark slow`, takes stills of how they open and how the glass flies up. `stickyglass.py` does the same with closer steps of how the glass sticks and flows. The copy has to be allowed under Accessibility and Screen Recording on the test Mac, once for each
@@ -166,8 +176,9 @@ ignores, so they exist only on that PC. Run them from that folder in Git Bash. T
    While the key is held, what a control opened stays there. So in a script, let go of the key between two things that have nothing to do with each other.
    `python nowsmd.py python staytest.py <name>` checks that itself (parts: `levels`, `apps`).
    `switchperf.py build <project folder> <name>`, then `switchperf.py run <name> <other name>`, measures how long it takes, also compared with an older copy.
+   After changes to what MagicPad starts, opens or allows, run the attacks: in the folder with the source on the test Mac, `bash release/attacks/attacks.sh build/MagicPad.app` (about 15 seconds, without the screen).
 4. **Test updating**, if that changed: `python relprep.py <project folder>`, then `python reltest.py film` (about 30 and 90 seconds). It updates from good downloads and from ones
-   that are damaged, signed by someone else, too old or crash, and from 0.8.0, by clicking. All of that uses local files and a key of its own. `film` also writes `p/rel-update.mp4`.
+   that are damaged, signed by someone else, too old or crash, and from 0.8.0 and 0.11.0, by clicking. All of that uses local files and a key of its own. `film` also writes `p/rel-update.mp4`.
 
    For the popup, `python notchshots.py <name> dark notch` takes stills. `bash notchslow.sh <project folder>`, then
    `python notchslow.py dark notch`, shows it 8 times slower: opening, folding up, the next song and closing. The test Mac has no notch. These scripts pretend one
@@ -261,6 +272,7 @@ Always release with the script. A release made by hand has no signed app, and no
 1. Raise `CFBundleShortVersionString` and `CFBundleVersion` in `Info.plist`. Test, commit, and get it into master on GitHub.
 2. Write what is new for users into a file, and run `python release/release.py publish X.Y.Z <file>` (about a minute). It builds the commit for both kinds of Mac on the test Mac, signs it, checks
    it, and publishes it with a card that has the SHA-256 of the download, the fingerprint of the certificate and the commit. Then it downloads it again and compares.
+   Before that, it runs all attacks in `release/attacks` on the finished app, and stops if one works. A window on the PC asks the user for the password of the key.
    `python release/release.py try X.Y.Z` does the same with the files as they are, without publishing.
 3. Check that updating to it works: `bash updcheck.sh X.Y.Z` updates an older copy from GitHub on the test Mac without clicks or a film. One line about it in the reply is enough,
    together with the SHA-256.

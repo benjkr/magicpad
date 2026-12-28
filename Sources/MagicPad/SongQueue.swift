@@ -13,7 +13,10 @@ final class SongQueue: @unchecked Sendable {
     static let shared = SongQueue()
     private static let app = "com.spotify.client"
 
-    private enum Problem { case closed, old, silent, empty }
+    /// Any app can call itself Spotify. This is the team that Apple has given Spotify a certificate for, and its program says so too.
+    private static let rule = "anchor apple generic and certificate leaf[subject.OU] = \"2FNC3A47ZF\" and identifier \"spotify_cli\""
+
+    private enum Problem { case closed, old, foreign, silent, empty }
 
     private let lock = NSLock()
     /// What the user sees: already with the last change, also while Spotify is still busy with it.
@@ -111,6 +114,7 @@ final class SongQueue: @unchecked Sendable {
         switch lock.withLock({ problem }) {
         case .closed: return Readout(symbol: "music.note.list", text: "Spotify Isn't Open")
         case .old: return Readout(symbol: "music.note.list", text: "Spotify Needs an Update")
+        case .foreign: return Readout(symbol: "exclamationmark.shield", text: "Not the Real Spotify")
         case .silent: return Readout(symbol: "music.note.list", text: "No Answer from Spotify")
         case .empty: return Readout(symbol: "music.note.list", text: "Nothing Up Next")
         }
@@ -165,7 +169,8 @@ final class SongQueue: @unchecked Sendable {
     private func ask() -> SongList? {
         let time = ProcessInfo.processInfo.systemUptime
         guard let tool = tool() else { return nil }
-        guard let answer = run(["queue", "--format", "json"], with: tool), let list = SongList(json: answer) else {
+        guard let answer = run(["queue", "--format", "json"], with: tool) else { return nil }
+        guard let list = SongList(json: answer) else {
             lock.withLock { problem = .silent }
             return nil
         }
@@ -192,5 +197,18 @@ final class SongQueue: @unchecked Sendable {
     private func run(_ words: [String]) -> Data? { tool().flatMap { run(words, with: $0) } }
 
     /// What it prints, or nil if it fails or takes far too long. Only call this on the queue.
-    private func run(_ words: [String], with tool: URL) -> Data? { ForeignProgram.output(of: tool, words, limit: 5) }
+    private func run(_ words: [String], with tool: URL) -> Data? {
+        var rule: String? = Self.rule
+        #if DEV_BUILD
+        if UserDefaults.standard.string(forKey: "spotifyTool") != nil, !UserDefaults.standard.bool(forKey: "checksSpotify") { rule = nil }
+        #endif
+        var new = Problem.silent
+        do {
+            if let answer = try Program.output(of: tool.path, words, limit: 5, rule: rule) { return answer }
+        } catch {
+            if case Program.Failure.otherSignature = error { new = .foreign }
+        }
+        lock.withLock { problem = new }
+        return nil
+    }
 }

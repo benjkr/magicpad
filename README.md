@@ -92,7 +92,7 @@ MagicPad downloads it, checks it, replaces itself and restarts. A notification t
 it is done. Apart from this, MagicPad only goes online for the covers in Queue, see below.
 
 Every release is signed with a certificate, and MagicPad only takes updates with the same one. The key for it isn't on GitHub, so not even someone who gets into
-the account there can give you another program. Each release also says the SHA-256 of its download, which MagicPad compares, and you can too:
+the account there can give you another program. The key also has a password, and no release goes out before a series of attacks on it has failed (`release/attacks`). Each release also says the SHA-256 of its download, which MagicPad compares, and you can too:
 `shasum -a 256 MagicPad.zip`.
 
 If the update fails, or the new version doesn't start, the version you have stays as it is. **Copy for Agent** then copies a prompt for a coding agent,
@@ -117,12 +117,13 @@ It prints how many trackpads it found, whether it sees the key, and each finger'
   only Apple's own programs can ask it what is playing, so small scripts in Apple's `osascript` do that. They start
   and stop with MagicPad. If macOS doesn't say, the popup shows one symbol for both, and no cover.
 - The queue comes from `spotify_cli`, a program inside Spotify's Mac app that Spotify doesn't document. MagicPad starts it for a moment to read or change
-  the queue. It doesn't tell the covers, so MagicPad asks Spotify's public address for link previews (`open.spotify.com/oembed`) for the songs you can see and a few
+  the queue, and only if it is signed by Spotify. It doesn't tell the covers, so MagicPad asks Spotify's public address for link previews (`open.spotify.com/oembed`) for the songs you can see and a few
   more. That sends the number of the song, without your account or cookies. The covers are kept in `~/Library/Caches/local.magicpad/covers`. This only happens while Queue
   is on the trackpad.
 - The glass shows the windows behind it live, without recording the screen. The soft blur uses a private
   layer type, and falls back to a standard material if a macOS update removes it.
 - It doesn't need the permissions for Accessibility (System & App Protection Override since macOS 27.3) and Screen Recording, unless you want to pick single windows in Switch Apps. macOS
-  gives them to every app with the certificate of MagicPad's releases, so they stay after an update, and no other program gets them. A copy that you build yourself has no
+  gives them to every app with the certificate of MagicPad's releases from 0.12.0 on, so they stay after an update. What MagicPad starts doesn't get them, and covers
+  are opened in a separate program that can't do anything else. A program with administrator rights on your Mac can still get around all of this. A copy that you build yourself has no
   certificate, only a name that any program could use too. So better don't allow it anything.
 - The gestures are in `Sources/MagicPadCore`, and controls share them. Test it with `swift test` (needs Xcode on a Mac, and also runs on Linux).

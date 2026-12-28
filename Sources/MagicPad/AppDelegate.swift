@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         title: "", action: #selector(AppDelegate.checkForUpdates), keyEquivalent: "")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Permission.forgetOldVersions()
         tracker.jumpsToFinger = UserDefaults.standard.bool(forKey: Self.jumpKey)
         _ = guide
         tracker.controls = savedControls

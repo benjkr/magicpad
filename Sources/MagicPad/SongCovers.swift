@@ -1,5 +1,4 @@
 import AppKit
-import ImageIO
 
 /// The covers of songs in the queue of Spotify.
 ///
@@ -143,12 +142,6 @@ final class SongCovers: @unchecked Sendable {
 
     /// No larger than it is ever shown, so that drawing it takes no time.
     private static func cover(from data: Data) -> Cover? {
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: 160,
-        ]
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        return Cover(image: image, glow: NowPlaying.glow(of: image))
+        Pictures.shared.picture(from: data, side: 160).map { Cover(image: $0, glow: NowPlaying.glow(of: $0)) }
     }
 }

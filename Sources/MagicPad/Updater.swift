@@ -4,13 +4,12 @@ import MagicPadCore
 
 /// Updates MagicPad from its releases on GitHub, which contain the finished app.
 ///
-/// `install.sh` only takes one that is signed with our certificate. Its key isn't on GitHub, so not even someone who can publish a release
+/// `install.sh`, which is inside the program, only takes one that is signed with our certificate. Its key isn't on GitHub, so not even someone who can publish a release
 /// there can give the user another program. The hash finds a download that is damaged.
 @MainActor
 final class Updater {
     private struct Release: Decodable {
         let tag_name: String
-        let html_url: URL
         /// The text of the release, with the hash of the download.
         let body: String
     }
@@ -96,6 +95,9 @@ final class Updater {
         }
     }
 
+    /// What GitHub answers is only text. An address from there could open anything.
+    private static func page(of version: Version) -> URL { URL(string: "https://github.com/\(repository)/releases/tag/v\(version)")! }
+
     private func findUpdate() async throws {
         try? FileManager.default.removeItem(at: Self.folder)
         found = nil
@@ -106,7 +108,7 @@ final class Updater {
             return
         }
         found = latest
-        bubble.show(.available(latest, current: current, notes: release.html_url) { [weak self] in
+        bubble.show(.available(latest, current: current, notes: Self.page(of: latest)) { [weak self] in
             guard let self else { return }
             attempt { try await self.install(release, latest) }
         })
@@ -150,11 +152,14 @@ final class Updater {
         try await run("/usr/bin/ditto", ["-x", "-k", archive.path, Self.folder.path])
 
         bubble.update("Installing…", 0.9)
-        guard let installer = Bundle.main.path(forResource: "install", ofType: "sh") else { throw Failure("MagicPad is incomplete.") }
+        // Not from a file: anyone who runs as the user could have changed that.
+        guard let installer = Sealed.installer, let name = Sealed.name, let certificate = Sealed.certificate, let since = Sealed.permissionsSince
+        else { throw Failure("MagicPad is incomplete.") }
         UserDefaults.standard.set(version.description, forKey: Self.pendingKey)
         // When all is fine, the script quits this copy, puts the new one in its place and opens it. If anything goes wrong before
         // that, this copy just keeps running.
-        try await run("/bin/bash", [installer, Self.folder.appendingPathComponent("MagicPad.app").path, target, version.description])
+        let new = Self.folder.appendingPathComponent("MagicPad.app").path
+        try await run("/bin/bash", ["-c", installer, "install.sh", new, target, version.description, name, certificate, since])
         throw Failure("The new version was installed, but this one is still running.")
     }
 
@@ -196,20 +201,11 @@ final class Updater {
         defer { try? output.close() }
         try output.seekToEnd()
 
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: program)
-        process.arguments = arguments
-        process.currentDirectoryURL = Self.folder
-        // Not the settings that MagicPad was started with: they decide which programs a script finds.
-        process.environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory()]
-        process.standardInput = FileHandle.nullDevice
-        process.standardOutput = output
-        process.standardError = output
-        let status = try await withCheckedThrowingContinuation { (done: CheckedContinuation<Int32, Error>) in
-            process.terminationHandler = { done.resume(returning: $0.terminationStatus) }
-            do { try process.run() } catch { done.resume(throwing: error) }
+        guard let process = try? Program(program, arguments, output: output, errors: output) else {
+            throw Failure("macOS didn't let MagicPad start \((program as NSString).lastPathComponent).")
         }
-        guard status == 0 else { throw Failure(Self.reason) }
+        let isFine = await withCheckedContinuation { done in DispatchQueue.global().async { done.resume(returning: process.wait()) } }
+        guard isFine else { throw Failure(Self.reason) }
     }
 
     /// The last line of the log says what went wrong.

@@ -33,13 +33,16 @@ guard let bytes = Data(base64Encoded: body, options: .ignoreUnknownCharacters),
         key.x963Representation as CFData,
         [kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeyClass: kSecAttrKeyClassPrivate] as CFDictionary, nil),
       let identity = unsafeBitCast(find("SecIdentityCreate"), to: MakeIdentity.self)(nil, certificate, item)?.takeRetainedValue(),
-      let name = Bundle(url: app)?.bundleIdentifier
+      let bundle = Bundle(url: app), let name = bundle.bundleIdentifier,
+      let since = bundle.object(forInfoDictionaryKey: "PermissionsSince") as? String
 else { fail("The key, the certificate or the app can't be read.") }
 
 let hash = Insecure.SHA1.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
 let options: [CFString: Any] = [
     option("kSecCodeSignerIdentity"): identity, option("kSecCodeSignerIdentifier"): name,
-    option("kSecCodeSignerRequirements"): "designated => identifier \"\(name)\" and certificate leaf = H\"\(hash)\"",
+    // macOS remembers this when the user allows MagicPad something. So a version before `since`, with the holes it had, gets nothing.
+    option("kSecCodeSignerRequirements"):
+        "designated => identifier \"\(name)\" and certificate leaf = H\"\(hash)\" and info[CFBundleShortVersionString] >= \"\(since)\"",
     // The hardened runtime, see build.sh.
     option("kSecCodeSignerFlags"): 0x10000,
 ]

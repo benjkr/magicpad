@@ -67,15 +67,11 @@ enum Permission: String, CaseIterable, Sendable {
     /// Since this MagicPad started. Before that, there is nothing it could have missed.
     private static var wasRecordingRequested = false
 
-    /// A program that is running may not hear that it was just allowed. A new one knows, and what MagicPad starts counts as MagicPad.
+    /// A program that is running may not hear that it was just allowed. A new one knows. It is on its own, so another
+    /// program that someone put in its place only finds out about itself.
     private static var isRecordingAllowedForNew: Bool {
         guard lock.withLock({ wasRecordingRequested }), let program = Bundle.main.executableURL else { return false }
-        let process = Process()
-        process.executableURL = program
-        process.arguments = [checkOption]
-        guard (try? process.run()) != nil else { return false }
-        process.waitUntilExit()
-        return process.terminationStatus == 0
+        return (try? Program(program.path, [checkOption]).wait()) == true
     }
 
     /// For the copy that is only started to ask. Call this before anything else.
@@ -103,17 +99,25 @@ enum Permission: String, CaseIterable, Sendable {
         }
     }
 
+    // MARK: Old versions
+
+    /// Up to 0.11.0, macOS gave what the user has allowed MagicPad to every version of it. Someone could so bring an old one that has a hole. Since
+    /// then, a release says that only those from `PermissionsSince` on count. But macOS keeps the rule from when the user allowed it, so
+    /// this makes it forget that once, and the user allows it again.
+    static func forgetOldVersions() {
+        let key = "permissionsSince", defaults = UserDefaults.standard
+        guard let since = Sealed.permissionsSince, let name = Sealed.name, defaults.string(forKey: key) != since, Sealed.isRelease,
+              (try? Program("/usr/bin/tccutil", ["reset", "All", name]).wait()) == true else { return }
+        defaults.set(since, forKey: key)
+    }
+
     // MARK: Restarting
 
     /// Quits, and opens this copy again as soon as it is gone.
     @MainActor
     static func restart() {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = [
-            "-c", "while kill -0 \"$0\" 2>/dev/null; do sleep 0.1; done; open \"$1\"", "\(getpid())", Bundle.main.bundlePath,
-        ]
-        guard (try? process.run()) != nil else { return }
+        let script = "while kill -0 \"$0\" 2>/dev/null; do sleep 0.1; done; open \"$1\""
+        guard (try? Program("/bin/sh", ["-c", script, "\(getpid())", Bundle.main.bundlePath])) != nil else { return }
         NSApp.terminate(nil)
     }
 }

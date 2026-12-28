@@ -1,6 +1,6 @@
 import Foundation
 
-/// Knows whether something is playing, and how far it has come. A script answers that, see `HelperScript`.
+/// Knows whether something is playing, and how far it has come. A script answers that, see `Helper`.
 /// Not safe to use from more than one thread at a time.
 final class PlaybackState {
     struct Position: Equatable {
@@ -45,12 +45,12 @@ final class PlaybackState {
         }
         """
 
-    private var helper: HelperScript?
+    private var helper: Helper?
     /// Whether it ever gave an answer. If not, trying again is no use.
     private var works = false
 
     func start() {
-        helper = HelperScript(Self.script)
+        helper = Helper(script: Self.script)
         works = isPlaying(timeout: 5000) != nil
         if works {
             // The first time takes the longest.

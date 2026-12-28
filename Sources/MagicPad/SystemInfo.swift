@@ -16,28 +16,17 @@ enum SystemInfo {
         return [
             ("macOS", system.operatingSystemVersionString),
             ("Mac", "\(sysctl("hw.model")), \(sysctl("machdep.cpu.brand_string"))"),
-            ("Architecture", output("/usr/bin/uname", ["-m"])),
+            ("Architecture", sysctl("hw.machine")),
             ("Memory", bytes.string(fromByteCount: Int64(system.physicalMemory))),
             ("Free disk space", free.map { bytes.string(fromByteCount: Int64($0)) } ?? ""),
             ("MagicPad is in", Bundle.main.bundlePath),
         ]
     }
 
-    private static func sysctl(_ name: String) -> String { output("/usr/sbin/sysctl", ["-n", name]) }
-
-    /// What a program prints, also when it fails: that says something too.
-    private static func output(_ program: String, _ arguments: [String]) -> String {
-        let process = Process()
-        let pipe = Pipe()
-        process.executableURL = URL(fileURLWithPath: program)
-        process.arguments = arguments
-        process.standardInput = FileHandle.nullDevice
-        process.standardOutput = pipe
-        process.standardError = pipe
-        do { try process.run() } catch { return error.localizedDescription }
-        // A broken tool must not keep the report waiting.
-        DispatchQueue.global().asyncAfter(deadline: .now() + 5) { if process.isRunning { process.terminate() } }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    private static func sysctl(_ name: String) -> String {
+        var size = 0
+        guard sysctlbyname(name, nil, &size, nil, 0) == 0, size > 0 else { return "" }
+        var text = [CChar](repeating: 0, count: size + 1)
+        return sysctlbyname(name, &text, &size, nil, 0) == 0 ? String(cString: text) : ""
     }
 }
