@@ -116,6 +116,7 @@ final class SettingsWindow {
         // It belongs to a control that isn't there on the other one.
         bubble.close()
         model.pointed.set(nil)
+        model.pointedKey.set(nil)
         model.tab.set(tab)
     }
 
@@ -131,14 +132,13 @@ final class SettingsWindow {
     }
     private var nextUpdate: DispatchWorkItem?
 
-    /// Shows both keys on the keyboard as they are, for as long as the window is open.
+    /// Shows the keys on the keyboard as they are, for as long as the window is open.
     private func watchKey() {
         keyWatch?.invalidate()
         keyWatch = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] timer in
             MainActor.assumeIsolated {
                 guard let self, self.window.isVisible else { return timer.invalidate() }
-                self.model.isLeftKeyHeld.set(OptionKeys.isLeftHeld)
-                self.model.isRightKeyHeld.set(OptionKeys.isRightHeld)
+                self.model.heldKeys.set(HeldKeys.all)
             }
         }
     }
@@ -298,8 +298,8 @@ final class TrackpadModel: ObservableObject {
     let touches = Live<[Touch]>([])
     let slidingFinger = Live<Int32?>(nil)
     let activity = Live(Activity.idle)
-    /// Whether each Option key is held, for the keyboard.
-    let isLeftKeyHeld = Live(false), isRightKeyHeld = Live(false)
+    /// The keys that are held, for the keyboard, also those that the user didn't choose.
+    let heldKeys = Live<Set<TriggerKey>>([])
 
     /// What the text is about.
     enum Activity: Equatable {
@@ -346,6 +346,13 @@ final class TrackpadModel: ObservableObject {
     /// What the General tab shows, and what its switches do.
     let jumpsToFinger = Live(false)
     let showsWindows = Live(false)
+    /// The keys that work.
+    let triggerKeys = Live(TriggerKey.standard)
+    var onTriggerKeys: ((Set<TriggerKey>) -> Void)?
+    /// How often a click tried to turn off a key that has to stay on.
+    let refusedKeys = Live<[TriggerKey: Int]>([:])
+    /// The one under the pointer.
+    let pointedKey = Live<TriggerKey?>(nil)
     var onJumpsToFinger: ((Bool) -> Void)?
     var onShowsWindows: ((Bool) -> Void)?
     var onAllowMissing: (() -> Void)?
@@ -439,6 +446,18 @@ final class TrackpadModel: ObservableObject {
         return CGSize(width: trackpadSize.width * scale, height: trackpadSize.height * scale)
     }
 
+    /// Turns a key on or off, and returns false if it has to stay on because it is the last one.
+    @discardableResult
+    func turn(_ key: TriggerKey) -> Bool {
+        guard let new = TriggerKey.turn(key, in: triggerKeys.value) else {
+            refusedKeys.set(refusedKeys.value.merging([key: 1], uniquingKeysWith: +))
+            return false
+        }
+        triggerKeys.set(new)
+        onTriggerKeys?(new)
+        return true
+    }
+
     private func axis(of kind: ControlKind) -> PadAxis {
         items.first { $0.kind == kind }?.area.axis ?? Control(kind, x: 0.5, y: 0.5).axis
     }
@@ -489,11 +508,15 @@ final class TrackpadModel: ObservableObject {
                 // The arsenal already says its name.
                 return (!has(kind) ? kind.gesture.instruction(axis) : kind.title, kind.hint(axis))
             }
+            if let key = pointedKey.value {
+                let isOn = triggerKeys.value.contains(key)
+                return (key.title, !isOn ? "Click to turn it on." : triggerKeys.value.count > 1 ? "Click to turn it off." : "One key has to stay on.")
+            }
             return ("Your Controls", "Drag controls onto the trackpad, or off it to remove them.")
         }
         switch activity.value {
         case .outside: return ("Touch a Control", "The dot in the middle of your finger has to be inside it.")
-        case .on(let kind): return ("Hold Option and \(kind.gesture.verb)", kind.hint(axis(of: kind)))
+        case .on(let kind): return ("Hold \(TriggerKey.name(of: triggerKeys.value)) and \(kind.gesture.verb)", kind.hint(axis(of: kind)))
         case .severalFingers: return ("Use One Finger", "Every control is used with a single finger.")
         default: return ("Touch the Trackpad", "Your fingers show up here.")
         }

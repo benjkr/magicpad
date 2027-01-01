@@ -68,7 +68,7 @@ enum SystemActions {
     private static let quiet = 0.4, patience = 5.0
 
     /// Anything the user does turns the display on again, also lifting the finger or letting go of
-    /// Option. So this waits until that has happened.
+    /// the key. So this waits until that has happened.
     static func turnDisplayOff(_ completion: @escaping Completion) {
         completion(nil)
         turnDisplayOff(before: ProcessInfo.processInfo.systemUptime + patience)
@@ -79,7 +79,7 @@ enum SystemActions {
         let anyInput = CGEventType(rawValue: ~0)!
         let idle = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: anyInput)
         let isHolding = NSEvent.pressedMouseButtons != 0
-            || !NSEvent.modifierFlags.intersection([.option, .command, .control, .shift]).isEmpty
+            || !NSEvent.modifierFlags.intersection([.option, .command, .control, .shift, .function]).isEmpty
         guard now >= end || (!isHolding && idle >= quiet) else {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
                 MainActor.assumeIsolated { turnDisplayOff(before: end) }

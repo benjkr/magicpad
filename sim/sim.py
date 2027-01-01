@@ -56,7 +56,7 @@ SSH = [
     '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=NUL', '-o', 'LogLevel=ERROR',
     '-o', 'ConnectTimeout=15', 'wsm@127.0.0.1']
 # Hardware.swift has these.
-HARDWARE = '''Trackpads OptionKeys PointerLock OwnSpace SystemVolume AudioDevice DisplayBrightness KeyboardLight Microphone NightShift
+HARDWARE = '''Trackpads HeldKeys PointerLock OwnSpace SystemVolume AudioDevice DisplayBrightness KeyboardLight Microphone NightShift
     PlaybackState MediaControl SoundOutput SystemActions main'''.split()
 
 STEPS = """Settings, before the first step:
@@ -65,6 +65,7 @@ STEPS = """Settings, before the first step:
   control <kind> <left> <right> <bottom> <top>    what is on the trackpad, 0 to 1; without any, songs and volume
   empty                          nothing on the trackpad
   level <kind> <0-1>             paused                            nothing is playing
+  keys <name> ...                what the user holds, both Option keys without this
   notch <width> <height>         a screen with a notch, like 190 32
   nospotify                      no songs in the queue
   apps <name> ...                for Switch Apps, with _ for a space
@@ -72,6 +73,7 @@ STEPS = """Settings, before the first step:
 Steps, one after another:
   wait <seconds>                 open                              the Settings window
   option down|up [left]          the right Option key, or the left one
+  key down|up <name>             any other, like rightCommand, control or function
   touch <x> <y>                  slide <x> <y> [seconds]           lift            the finger, 0 to 1 from the bottom left
   pointer on|off                 whether it can be seen
   move <place> [seconds]         press    release    click         the pointer; places: 100,200  pad:.5,.9  tile:darkMode  try  reset  window:540,27  guide:340,130  bubble:250,110

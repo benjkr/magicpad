@@ -1,0 +1,45 @@
+# Which keys to hold: turning the right Option key off and the right Command key on, the last one, which has to stay on, and
+# a slide with the new one
+region 320 0 1280 800
+notch 190 32
+level volume 0.3
+trackpad on .42
+wait .3
+open
+pointer on
+wait .9
+still before
+move window:466,190 .7
+wait .5
+still point
+click
+wait .8
+move window:414,190 .5
+wait .4
+click
+wait .8
+move window:131,190 .7
+wait .3
+click
+wait .7
+still after
+move window:414,190 .7
+wait .3
+click
+wait .15
+still last
+wait .9
+move window:304,330 .5
+key down rightCommand
+wait .6
+still held
+touch .3 .9
+wait .3
+slide .7 .9 .7
+still use
+wait .5
+lift
+wait .3
+key up rightCommand
+wait .8
+still end

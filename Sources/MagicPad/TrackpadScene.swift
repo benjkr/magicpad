@@ -91,7 +91,7 @@ private struct ControlsPage: View {
     var body: some View {
         let layout = SceneLayout(model: model)
         ZStack(alignment: .topLeading) {
-            KeyboardBackdrop(model: model)
+            KeyboardBackdrop(model: model, isInWindow: true)
                 .position(x: KeyboardBackdrop.frame.midX, y: KeyboardBackdrop.frame.midY)
             Arsenal(model: model)
                 .position(layout.arsenalCenter)
@@ -166,7 +166,7 @@ extension Stage {
             big.scaleY = layout.screen.height / layout.window.height
             return (layout.windowCenter, Placement(layout.windowCenter), big)
         }
-        add(At(model) { ($0.inWindow($0.keyboardCenter), KeyboardBackdrop(model: model)) }, fade: .quick) {
+        add(At(model) { ($0.inWindow($0.keyboardCenter), KeyboardBackdrop(model: model, isInWindow: false)) }, fade: .quick) {
             let layout = layout()
             let center = layout.inWindow(layout.keyboardCenter)
             let end = CGPoint(
@@ -293,6 +293,8 @@ private struct GuidanceText: View {
     @ObservedObject private var turnButton: Live<TurnButton.Phase>
     @ObservedObject private var badgePhase: Live<TurnButton.Phase>
     @ObservedObject private var drag: Live<ControlMover.Drag?>
+    @ObservedObject private var pointedKey: Live<TriggerKey?>
+    @ObservedObject private var triggerKeys: Live<Set<TriggerKey>>
 
     init(model: TrackpadModel) {
         self.model = model
@@ -301,6 +303,8 @@ private struct GuidanceText: View {
         turnButton = model.turnButton
         badgePhase = model.badgePhase
         drag = model.mover.drag
+        pointedKey = model.pointedKey
+        triggerKeys = model.triggerKeys
     }
 
     var body: some View {
