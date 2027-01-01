@@ -69,7 +69,10 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 | `assets/install.sh` | Puts a finished MagicPad in the place of the installed one, if its signature is right, and brings the old one back if the new one doesn't keep running. `build.sh` puts it inside MagicPad's program for the updater, and `build-run.sh --install` runs it too. |
 | `release/release.py`, `sign.swift` | Builds, signs and publishes a release, see below |
 | `release/attacks` | Tries to get what the user has allowed MagicPad. Every release has to withstand it. |
-| `Sources/MagicPad/SystemInfo.swift` | What Copy for Agent says about the Mac when an update fails |
+| `Sources/MagicPad/SystemInfo.swift` | What Copy for Agent says about the Mac when an update fails, and a perf file about any Mac |
+| `Sources/MagicPad/PerformanceRecorder.swift`, `RecorderCard.swift` | Record Performance: when it reads the counters, the file, and the card in General. While it records, the icon in the menu bar has a red dot, which the user wants, and a click on it ends that, so there is nothing new in the menu. Then the Finder shows the file, because the user wants to copy it there and paste it into a new thread, and not have it on the clipboard. |
+| `Sources/MagicPad/ResourceMeter.swift`, `LayerCensus.swift` | What it reads: processor, graphics processor and energy, and what is expensive to draw in MagicPad's windows |
+| `Sources/MagicPadCore/PerformanceReport.swift`, `CallTree.swift` | The perf file, and what is left of `sample`'s output without all the waiting |
 
 - It has to build with Apple's command line tools alone, without Xcode, and run on macOS 13 or later. Put newer
   features behind `#if compiler(>=6.2)` and `#available(macOS 26.0, *)`.
@@ -141,6 +144,22 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 - Things only tests need (`--window`, `--update`, `UPDATE_FROM`) go inside `#if DEV_BUILD`. `DEV_BUILD=1 bash build.sh`
   turns them on.
 
+## Performance recordings
+
+A file called `MagicPad-perf-….md` is from Record Performance on the user's Mac. It shows what takes resources there, which the test Mac can't. To work with one:
+
+1. Start with "What stands out". Compare each scene with "Nothing", and go by the graphics processor's time and not only by its percentage.
+2. WindowServer draws the glass. So if it is busy, look at the pieces of blur and their sizes in that scene: a large one that is hardly visible costs as much as one that is. A blur is drawn again whenever
+   something behind it or in it changes. Then look at what moves: views with many frames, and animations without an end.
+3. If MagicPad's own processor time is high, go by the functions. `???` is code of Apple's that has no names.
+4. Change it, check with `sim` that it looks the same, and measure both versions on the test Mac with `rectest.py`, which records the same slides each time.
+5. Tell the user which number should go down, and ask for a new recording. Only that shows whether it did.
+
+- A scene gets its name from `scene` in `Overlay`, `AppRow`, `QueueDrawer`, `PermissionGuide` and `SettingsWindow`. Something new that can be on the screen needs one too, in `prepareRecorder` in `AppDelegate.swift`.
+- Anything that moves by itself for every picture has to use `Ticker`, or its frames are missing in the file.
+- The file must not have anything private in it: no titles, songs, names of apps or pictures. It stays in `~/Library/Logs/MagicPad`, where any program can read it.
+- Watts come from Apple's private IOReport, which only Macs with Apple silicon fill in. The test Mac doesn't, so there they are always missing.
+
 ## Build and run on a Mac
 
 ```sh
@@ -167,6 +186,7 @@ ignores, so they exist only on that PC. Run them from that folder in Git Bash. T
    Before a release, also run `bash tools27.sh <project folder>`: it builds as if with the tools for macOS 27, which the test Mac doesn't have.
    `bash turn.sh python settest.py <name> dark` checks the tabs of the Settings window and the switches in General.
    `bash turn.sh python triggertest.py <name>` checks choosing the keys to hold, with real key presses (parts: `choose`, `control`, `function`). Nothing can press fn there, so that part only checks that arrows and F keys don't count as fn.
+   `bash turn.sh python rectest.py <name> dark` checks Record Performance: the button, the red dot on the icon, the Finder, and whether what is in the file can be true. It keeps the file as `p/rec-<name>.md`. Parts: `desktop`, `window`, `limit`.
    For Queue, `python nowsmd.py python queuetest.py <name>` checks it with `vmtest/fakespotify.py` in place of Spotify, which the test Mac doesn't have. `queuetest.py <name> <file>` uses a queue from a file. `queuestay.py <name>` checks that it stays open when a finger comes down on another control. `bash turn.sh python covertest.py <name>` checks covers, with real ones from the internet, and a false Spotify.
    For Switch Apps, `switchtest.py`, `switchedge.py` and `switchspace.py` check with real apps what ends up in front. `python nowsmd.py python switchtouch.py <name>` checks that the row is there as soon as a finger touches. `switchfull.py` checks that the row is there over apps in full screen. `switchglass.py <name> dark` takes stills of the popup while the finger moves. `bash snapslow.sh <project folder>`, then `python snapslow.py snapslow dark`, takes them with the popup 8 times slower.
    `python nowsmd.py python windowtest.py <name>` checks the windows in Switch Apps with real windows (parts: `windows`, `more`, `off`, `short`). `bash snapslow.sh <project folder> <name>`, then
@@ -222,6 +242,7 @@ python sim.py sheet ../build/sim/<name>-volume.mp4 3.5 4.2  # every frame betwee
 - `permissions` goes from the first use of Switch Apps through the panel for its permissions to the windows. `override` is the same since macOS 27.3. In other scenes, everything is allowed. `badge` shows the badge in the Controls window and the drop with its text that is pulled out of it.
 - `settings` goes through the tabs of the Settings window, and what the demos in General play with each switch off and on.
 - `choosekeys` clicks keys on the keyboard in Controls to turn them on and off, also the last one, which stays on, and slides with the new one.
+- `recording` records the performance in General. The numbers in the graph are made up there.
 - `keys` holds the left Option key, then the right one, then goes from one to the other, on the keyboard in Controls and during a slide.
 - `rest` shows the popup when a finger only touches a slider, and taps on it.
 - `close` shows how the popup closes after a slide, a quick tap and a quick swipe.
@@ -247,6 +268,7 @@ python sim.py sheet ../build/sim/<name>-volume.mp4 3.5 4.2  # every frame betwee
 | `python filmturn.py <name> dark` (or `light`) | The switch for the direction: turning a slider, the songs and a tall control, Practice, and a slide up on the desktop (about 40 seconds). `turntest.py <name>` tests it. |
 | `bash turn.sh python filmset.py <name> dark` (or `light`) | The Settings window: from the menu to General, both switches with their demos, and on the desktop how the popup closes after a slide, a tap and a swipe (about 50 seconds) |
 | `bash turn.sh python filmtrigger.py <name> dark` (or `light`) | Choosing the keys to hold: from the menu to the keyboard, and on the desktop a slide with one that is on and one that is off (about 35 seconds) |
+| `bash turn.sh python filmrec.py <name> dark` (or `light`) | Record Performance: from the menu to General, recording, slides and Switch Apps on the desktop, stopping with the icon in the menu bar, and the file in the Finder (about 40 seconds) |
 | `python nowsmd.py python filmswitch.py <name> dark` (or `light`) | Switch Apps: adding it, and on the desktop going through all apps, back and forth between two, and to the left (about 40 seconds) |
 | `python nowsmd.py python filmcompare.py take <name> dark`, for two copies, then `python filmcompare.py join <name> <title> <name> <title> dark` | The popup of Switch Apps in two versions next to each other, with the same finger (about 20 seconds). It says how long the recorder stalled. |
 | `python nowsmd.py python filmwindows.py win dark` (or `light`) | The windows in Switch Apps: through the apps, down to the windows of one, across, up again and on to another app, with a pretended notch (about 25 seconds). `-zoom.mp4` shows the popup enlarged. |

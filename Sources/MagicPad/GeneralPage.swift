@@ -69,8 +69,16 @@ struct GeneralPage: View {
     }
 
     var body: some View {
+        VStack(spacing: 16) {
+            switches
+            RecorderCard()
+        }
+        .position(x: WindowLayout.window.width / 2, y: WindowLayout.arsenal.midY)
+    }
+
+    private var switches: some View {
         let hasApps = model.has(.apps), missing = hasApps && showsWindows.value ? badge.value : nil
-        HStack(spacing: 16) {
+        return HStack(spacing: 16) {
             SettingCard(
                 title: "Jump to Finger Position", detail: "A slider goes straight to where you touch it.",
                 isOn: Binding(get: { jumpsToFinger.value }, set: {
@@ -86,7 +94,6 @@ struct GeneralPage: View {
                 isAvailable: hasApps, allow: missing == nil ? nil : { model.onAllowMissing?() }
             ) { WindowsPicture(demo: model.windowsDemo, showsWindows: showsWindows.value) }
         }
-        .position(x: WindowLayout.window.width / 2, y: WindowLayout.arsenal.midY)
     }
 }
 
@@ -98,10 +105,8 @@ private struct SettingCard<Picture: View>: View {
     /// Goes on to what macOS doesn't allow yet.
     var allow: (() -> Void)?
     @ViewBuilder let picture: Picture
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
         let inner = RoundedRectangle(cornerRadius: 16, style: .continuous)
         VStack(spacing: 16) {
             picture
@@ -131,14 +136,29 @@ private struct SettingCard<Picture: View>: View {
         .padding(12)
         .padding(.bottom, 4)
         .frame(width: 444)
-        .background {
-            ZStack {
-                Color.clear.glass(in: shape)
-                shape.fill(.white.opacity(colorScheme == .dark ? 0.06 : 0.25))
-                GlassRim(shape: shape, strength: 0.8)
+        .settingsCard()
+    }
+}
+
+extension View {
+    /// The glass below a setting.
+    func settingsCard() -> some View { modifier(SettingsGlass()) }
+}
+
+private struct SettingsGlass: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+        content
+            .background {
+                ZStack {
+                    Color.clear.glass(in: shape)
+                    shape.fill(.white.opacity(colorScheme == .dark ? 0.06 : 0.25))
+                    GlassRim(shape: shape, strength: 0.8)
+                }
             }
-        }
-        // Gray switches would look turned off while another app is the active one.
-        .environment(\.controlActiveState, .key)
+            // Gray switches would look turned off while another app is the active one.
+            .environment(\.controlActiveState, .key)
     }
 }

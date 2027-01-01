@@ -29,6 +29,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var volume: Double?
 
     private var statusItem: NSStatusItem?
+    /// What the icon does while nothing is recorded.
+    private var usual: (menu: NSMenu?, target: AnyObject?, action: Selector?)?
+    private var recordingDot: NSView?
     private var updater: Updater?
     private let trackpadItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let updateItem = NSMenuItem(
@@ -42,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         tracker.controls = savedControls
         prepareControls()
         buildMenu()
+        prepareRecorder()
         SongQueue.shared.onFailure = { [weak self] readout in
             self?.queueDrawer.vanish()
             self?.show(readout)
@@ -246,6 +250,59 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         return SettingsWindow(model: model, guide: guide)
     }
+
+    // MARK: Recording performance
+
+    private func prepareRecorder() {
+        let recorder = PerformanceRecorder.shared
+        recorder.scene = { [weak self] in
+            guard let self else { return nil }
+            let scenes = [settingsWindow?.scene, overlay.scene, appRow.scene, queueDrawer.scene, guide.scene].compactMap { $0 }
+            return scenes.isEmpty ? nil : scenes.joined(separator: " + ")
+        }
+        recorder.settings = { [weak self] in
+            guard let self else { return [] }
+            let controls = tracker.controls.map { control in
+                let area = Control.save([control]).values.first ?? []
+                return "\(control.kind.rawValue) (\(area.map { String(format: "%.2f", $0) }.joined(separator: " ")))"
+            }
+            return [
+                ("Controls, each with its left, right, bottom and top edge", controls.joined(separator: ", ")),
+                ("Jump to Finger Position", tracker.jumpsToFinger ? "on" : "off"), ("Show Windows in Switch Apps", guide.showsWindows ? "on" : "off"),
+            ]
+        }
+        recorder.onShowFile = { [weak self] in self?.settingsWindow?.stepBack() }
+        recorder.onChange = { [weak self] in self?.recorderChanged($0) }
+    }
+
+    /// While it records, the icon has a red dot, and a click on it ends that, like when macOS records the screen.
+    private func recorderChanged(_ state: PerformanceRecorder.State) {
+        if let item = statusItem, let button = item.button {
+            if state == .recording {
+                usual = (item.menu, button.target, button.action)
+                item.menu = nil
+                button.target = self
+                button.action = #selector(stopRecording)
+                button.image = MenuBarIcon.make(isRecording: true)
+                let dot = MenuBarIcon.RecordingDot(on: button)
+                button.addSubview(dot)
+                recordingDot = dot
+            } else if let usual {
+                item.menu = usual.menu
+                button.target = usual.target
+                button.action = usual.action
+                button.image = MenuBarIcon.make()
+                recordingDot?.removeFromSuperview()
+                self.usual = nil
+            }
+        }
+        // Otherwise the Finder shows it, or the window says it.
+        guard state == .done(isShown: false), settingsWindow?.isVisible != true, !tracker.isActive else { return }
+        overlay.show(.message(Readout(symbol: "checkmark.circle.fill", text: "Perf File Is in Settings")))
+        overlay.hide(after: 1.8)
+    }
+
+    @objc private func stopRecording() { PerformanceRecorder.shared.stop() }
 
     // MARK: Trackpad changes
 

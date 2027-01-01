@@ -31,6 +31,18 @@ final class Overlay: NSObject {
     /// When what it shows changed last.
     private var changed = 0.0
 
+    /// What is on the screen, for `PerformanceRecorder`.
+    var scene: String? {
+        guard popup.isVisible else { return nil }
+        guard popup.isOpen else { return "Popup closing or empty" }
+        switch state.status {
+        case .level(let kind): return "Popup: \(kind.title)"
+        case .playback: return "Popup: play or pause"
+        case .skip: return "Popup: next or previous song"
+        case .message: return "Popup: message"
+        }
+    }
+
     /// Call this once, so that the popup is as quick the first time as it is later.
     func warmUp() {
         guard let screen = moveToScreen() else { return }

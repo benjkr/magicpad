@@ -55,6 +55,8 @@ final class PermissionGuide {
     }
 
     private var isOpen: Bool { panel?.isVisible == true }
+    /// What is on the screen, for `PerformanceRecorder`.
+    var scene: String? { isOpen ? "Panel for permissions" : nil }
     /// Whether the user is on the way to System Settings, or there, or answers macOS's question. MagicPad's window shouldn't be in front then.
     private(set) var isInSettings = false {
         didSet { if isInSettings != oldValue { onChange?() } }
