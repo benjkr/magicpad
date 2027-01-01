@@ -1,0 +1,24 @@
+# Record Performance in General: starting it, the graph, stopping it, and the message when the window is closed
+region 440 90 1080 760
+control volume 0 1 .78 1
+control songs 0 1 .5 .74
+wait .3
+open
+pointer on
+wait .9
+move window:532,27 .5
+wait .1
+click
+wait 1
+still idle
+move window:869,535 .5
+wait .1
+click
+wait 6.5
+still recording
+click
+wait .3
+still finishing
+wait 1.2
+still done
+wait 1

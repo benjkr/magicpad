@@ -70,6 +70,8 @@ final class SettingsWindow {
         permissionsChanged()
         NotificationCenter.default.addObserver(
             self, selector: #selector(closeBubble), name: NSWindow.willCloseNotification, object: window)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(comeBack), name: NSWindow.didBecomeKeyNotification, object: window)
         // Never leave the pointer hidden once the user is somewhere else.
         NotificationCenter.default.addObserver(
             self, selector: #selector(stopPracticing),
@@ -93,6 +95,13 @@ final class SettingsWindow {
     }
 
     var isVisible: Bool { window.isVisible }
+
+    /// What is on the screen, for `PerformanceRecorder`.
+    var scene: String? {
+        if fullScreen.isVisible { return model.isPracticing ? "Practice" : "Practice closing" }
+        guard window.isVisible else { return nil }
+        return "Settings: \(model.tab.value.title)" + (window.occlusionState.contains(.visible) ? "" : ", covered by others")
+    }
 
     func show() {
         clear()
@@ -153,6 +162,10 @@ final class SettingsWindow {
         let level = guide.isInSettings ? NSWindow.Level.normal : .floating
         if window.level != level { window.level = level }
     }
+
+    /// Lets the Finder come in front of it, until the user comes back.
+    func stepBack() { window.level = .normal }
+    @objc private func comeBack() { permissionsChanged() }
 
     /// Says what the badge at this place on the screen means. A second click on it closes that again.
     private func explainBadge(at place: NSRect) {

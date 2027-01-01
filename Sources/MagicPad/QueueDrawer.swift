@@ -15,6 +15,9 @@ final class QueueDrawer: NSObject {
 
     var isOpen: Bool { view?.isOpen ?? false }
 
+    /// What is on the screen, for `PerformanceRecorder`.
+    var scene: String? { panel?.isVisible == true ? isOpen ? "Queue" : "Queue closing" : nil }
+
     /// Draws it once without showing it, because the first time takes longest.
     func warmUp() {
         guard panel == nil, let view = moveToScreen() else { return }

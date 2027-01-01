@@ -37,6 +37,9 @@ final class AppRow: NSObject {
         AppSwitcher.shared.onWindowCount = { [weak self] in self?.countWindows() }
     }
 
+    /// What is on the screen, for `PerformanceRecorder`.
+    var scene: String? { panel.isVisible ? isShown ? "Switch Apps" : isClosing ? "Switch Apps closing" : "Switch Apps without anything in it" : nil }
+
     /// Draws the popup once without showing it, because the first time takes longest.
     func warmUp() {
         draw([])

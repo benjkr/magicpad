@@ -104,6 +104,9 @@ final class Program: @unchecked Sendable {
 
     func stop() { lock.withLock { if isThere { kill(id, SIGKILL) } } }
 
+    /// Like pressing Control-C: asks it to finish what it does.
+    func finish() { lock.withLock { if isThere { kill(id, SIGINT) } } }
+
     /// What it prints, or nil if it fails, takes longer than `limit` seconds or prints more than `most` bytes. Waits for it.
     static func output(of path: String, _ words: [String], limit: Double, most: Int = 2_000_000, rule: String? = nil) throws -> Data? {
         let answers = Pipe()

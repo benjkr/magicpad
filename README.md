@@ -101,6 +101,13 @@ the account there can give you another program. The key also has a password, and
 If the update fails, or the new version doesn't start, the version you have stays as it is. **Copy for Agent** then copies a prompt for a coding agent,
 with the versions, the log and details about your Mac. Your user name is left out.
 
+## If it takes too much of your Mac
+
+In the settings, under **General**, click **Record** next to **Record Performance**. Close the window and use MagicPad as you always do. Meanwhile, its icon in the
+menu bar has a red dot: click it to stop. The Finder opens with a perf file selected: copy it, and paste it into a new thread with a coding agent. It tells the agent everything it needs, like how busy
+the graphics processor and the processor were with each popup, what glass and blur was on the screen, which parts of the program took the time, and which Mac you have. It has no titles, songs, names of apps or pictures in it, and your user name is left out.
+A recording ends by itself after 5 minutes. The files stay on your Mac, in `~/Library/Logs/MagicPad`.
+
 ## If something doesn't work
 
 Run this and slide with your key held:

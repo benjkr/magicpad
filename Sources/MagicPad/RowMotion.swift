@@ -15,6 +15,7 @@ final class Ticker: NSObject {
     private let step: (Double) -> Bool
     private var link: AnyObject?
     private var last = 0.0
+    private var isFirst = true
 
     /// `step` gets the seconds since the last time, and returns whether anything still has to move.
     init(for view: NSView, step: @escaping (Double) -> Bool) {
@@ -25,6 +26,7 @@ final class Ticker: NSObject {
     func start() {
         guard link == nil, let view else { return }
         last = CACurrentMediaTime()
+        isFirst = true
         if #available(macOS 14.0, *) {
             let link = view.displayLink(target: self, selector: #selector(tick))
             link.add(to: .main, forMode: .common)
@@ -46,6 +48,13 @@ final class Ticker: NSObject {
         let now = CACurrentMediaTime()
         // After a hiccup, the movement goes on from where it was.
         let isMoving = step(min(now - last, 0.05))
+        if let view, PerformanceRecorder.shared.isMeasuring {
+            var wanted = 1.0 / 60
+            if #available(macOS 14.0, *), let link = link as? CADisplayLink { wanted = link.targetTimestamp - link.timestamp }
+            // The first one comes whenever the screen is ready.
+            PerformanceRecorder.shared.moved(view, for: CACurrentMediaTime() - now, isLate: !isFirst && now - last > wanted * 1.6)
+        }
+        isFirst = false
         last = now
         // The next movement of the finger starts it again.
         if !isMoving { stop() }
