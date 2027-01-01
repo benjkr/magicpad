@@ -21,7 +21,7 @@ final class Script {
         lines = text.split(whereSeparator: \.isNewline).map { line in
             line.prefix { $0 != "#" }.split(separator: " ").map(String.init)
         }.filter { !$0.isEmpty }
-        var controls = Control.save(Control.standard), notch: [Double]?
+        var controls = Control.save(Control.standard), notch: [Double]?, keys = TriggerKey.save(TriggerKey.standard)
         while let line = lines.first {
             let numbers = line.dropFirst().compactMap(Double.init)
             switch line[0] {
@@ -38,12 +38,13 @@ final class Script {
             case "empty": controls = ["none": []]
             case "undecided": (WindowsOffer.saved, Permission.states) = (WindowsOffer(choice: nil, wasSeen: false), [:])
             case "override": Permission.needsOverride = true
+            case "keys": keys = Array(line.dropFirst())
             case "notch":
                 notch = numbers
                 sim.drawNotch(CGSize(width: numbers[0], height: numbers[1]))
             default:
                 // Not saved, so that simulations at the same time don't get in each other's way.
-                var settings: [String: Any] = ["controls": controls, "jumpsToFinger": false]
+                var settings: [String: Any] = ["controls": controls, "jumpsToFinger": false, "triggerKeys": keys]
                 if let notch { settings["notch"] = notch }
                 UserDefaults.standard.setVolatileDomain(settings, forName: UserDefaults.argumentDomain)
                 delegate.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
@@ -74,7 +75,7 @@ final class Script {
         // Like a trackpad, which reports for as long as a finger is on it.
         if finger != nil || hadFinger { Trackpads.onFrame?(1, finger.map { [Touch(id: 1, x: $0.x, y: $0.y)] } ?? []) }
         hadFinger = finger != nil
-        picture?.show(finger: finger, isLeftHeld: Fake.isLeftOptionHeld, isRightHeld: Fake.isRightOptionHeld)
+        picture?.show(finger: finger, held: Fake.heldKeys)
     }
 
     private func perform(_ line: [String], _ time: Double) {
@@ -83,7 +84,10 @@ final class Script {
         case "wait": waitsUntil = time + numbers[0]
         case "open": delegate.perform(NSSelectorFromString("showSettings"))
         case "option":
-            if line.last == "left" { Fake.isLeftOptionHeld = line[1] == "down" } else { Fake.isRightOptionHeld = line[1] == "down" }
+            hold(line.last == "left" ? .leftOption : .rightOption, line[1] == "down")
+        case "key":
+            guard let key = TriggerKey(rawValue: line[2]) else { fatalError("no such key: \(line[2])") }
+            hold(key, line[1] == "down")
         case "touch": finger = CGPoint(x: numbers[0], y: numbers[1])
         case "slide":
             motion = (finger!, CGPoint(x: numbers[0], y: numbers[1]), time, time + (numbers.count > 2 ? numbers[2] : 0.4), { [self] in finger = $0 })
@@ -105,6 +109,10 @@ final class Script {
         case "look": sim.setLook(isDark: line[1] == "dark")
         default: fatalError("unknown step: \(line.joined(separator: " "))")
         }
+    }
+
+    private func hold(_ key: TriggerKey, _ isDown: Bool) {
+        if isDown { Fake.heldKeys.insert(key) } else { Fake.heldKeys.remove(key) }
     }
 
     /// 100,200 on the screen, pad:0.5,0.9 on the picture of the trackpad, tile:darkMode in the arsenal, guide:340,130 on the panel for permissions, bubble:250,110 on the one next to the badge, or the buttons try and reset.
@@ -172,20 +180,20 @@ private final class PadPicture {
             key.fontSize = 13 * scale
             key.font = NSFont.systemFont(ofSize: 13 * scale, weight: .medium)
             key.contentsScale = 2
-            key.frame = CGRect(x: 14, y: 8, width: 140 * scale, height: 18 * scale)
+            key.frame = CGRect(x: 14, y: 8, width: 300 * scale, height: 18 * scale)
             pad.addSublayer(key)
             sim.stage.addSublayer(pad)
         }
     }
 
-    func show(finger: CGPoint?, isLeftHeld: Bool, isRightHeld: Bool) {
-        let isHeld = isLeftHeld || isRightHeld
+    func show(finger: CGPoint?, held: Set<TriggerKey>) {
+        let isHeld = !held.isEmpty
         simAtOnce {
             dot.isHidden = finger == nil
             if let finger { dot.position = CGPoint(x: finger.x * size.width, y: finger.y * size.height) }
             ring.position = dot.position
             ring.isHidden = finger != nil || !isHeld || dot.position == .zero
-            key.string = isLeftHeld && isRightHeld ? "both ⌥ held" : isLeftHeld ? "left ⌥ held" : isRightHeld ? "right ⌥ held" : "⌥"
+            key.string = !isHeld ? "no key" : TriggerKey.allCases.filter(held.contains).map { $0.title.lowercased() }.joined(separator: ", ") + " held"
             key.opacity = isHeld ? 1 : 0.4
         }
     }

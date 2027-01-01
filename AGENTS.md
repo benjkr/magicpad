@@ -1,6 +1,6 @@
 # Working on MagicPad
 
-MagicPad is a Mac menu bar app: hold Option, left or right, and use the controls on the trackpad, like sliding along its top edge
+MagicPad is a Mac menu bar app: hold Option, left or right, or another key that the user chose, and use the controls on the trackpad, like sliding along its top edge
 for the volume or swiping under it to change songs. More can be dragged onto it from an arsenal. `README.md` says what it does for users. This file says how to work on it.
 
 ## Rules
@@ -53,11 +53,11 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 | `Sources/MagicPad/MeltingBody.swift` | The black shape where there is no notch: a drop that opens into the card, and melts back into the upper edge with the cover in its middle. It moves as if there was a notch, plus a short movement from the drop to there, because the user wants both to be done at the same time. It must never stop at a notch that isn't there, and the user found sliding out or only shrinking too plain. |
 | `Sources/MagicPad/NowPlaying.swift`, `Helper.swift` | The song that is playing and its cover, and a program that stays open to answer questions, like the script in `osascript` that this and `PlaybackState.swift` ask |
 | `Sources/MagicPad/OwnSpace.swift` | A space of its own above all others, so that the popup and what catches clicks are also there over apps in full screen |
-| `Sources/MagicPad/OptionKeys.swift` | Whether an Option key is held. Either one works, the user wants both. |
+| `Sources/MagicPad/HeldKeys.swift`, `Sources/MagicPadCore/TriggerKey.swift` | Which keys can be held and which of them are. Both Option keys at first. Only keys that nobody writes with are there, because the user wants that, so no Shift. At least one stays on. macOS gives the number of the left key for the right one too, and leaves the bit of fn set after an arrow key: see the comments before changing how they are read. |
 | `Sources/MagicPad/Trackpads.swift` | Fingers, from the private MultitouchSupport framework |
 | `Sources/MagicPad/SettingsWindow.swift`, `TrackpadScene.swift`, `Stage.swift` | The Settings window with its two tabs. In Controls, which this file also calls the Controls window, the trackpad and the arsenal, and what its Try button starts. The code and this file call that Practice. |
-| `Sources/MagicPad/Keyboard.swift` | The faded keyboard above the trackpad in Controls, in its real size next to it, so that it is clear what the trackpad is. Only the two Option keys say what they are. The space bar is one key shorter than on a real one, because the left Option key would otherwise be cut off by the window. No key looks like glass, and nothing glows until one of them is held: then soft white light runs from it through the gaps between the keys. The user chose all of this. |
-| `Sources/MagicPad/GeneralPage.swift` | The tabs, and the page General with the switches. The user doesn't want settings in the menu: new ones belong here, with a demo above the switch. |
+| `Sources/MagicPad/Keyboard.swift` | The faded keyboard above the trackpad in Controls, so that it is clear what the trackpad is, and where the user chooses which keys to hold: a click turns one on or off, those that are on are lit, and the text below the trackpad says what a click does. Only the keys that can be chosen say what they are. It is smaller than it would be next to a real trackpad, always, so that all of them are in the window. The user chose that over a row of keys in General and a keyboard that only zoomed out after a click. The space bar is one key shorter than on a real one, so that the others can be larger. No key looks like glass. While one of them is held, soft white light runs from it through the gaps between the keys. |
+| `Sources/MagicPad/GeneralPage.swift` | The tabs, and the page General with the switches. The user doesn't want settings in the menu: new ones belong here, with a demo above the switch. Only the keys to hold are in Controls, on the keyboard. |
 | `Sources/MagicPad/SettingDemos.swift` | Those demos: a finger that isn't there uses the app's own trackpad, slider and popup of Switch Apps, through `ControlBoard`. The user wants them to change by themselves when the app does. So never draw something for them that the app has already, and let the finger go on until something has happened, not to a fixed place. |
 | `Sources/MagicPad/Plate.swift` | How a control looks: a plate of glass on top of the trackpad |
 | `Sources/MagicPad/ControlRegion.swift`, `ControlSymbols.swift` | What lights up in a control for each gesture, and the symbols |
@@ -166,6 +166,7 @@ ignores, so they exist only on that PC. Run them from that folder in Git Bash. T
    as long, and `python pickup.py slow dark` takes stills of dragging a control out of the arsenal, letting go and dragging it back.
    Before a release, also run `bash tools27.sh <project folder>`: it builds as if with the tools for macOS 27, which the test Mac doesn't have.
    `bash turn.sh python settest.py <name> dark` checks the tabs of the Settings window and the switches in General.
+   `bash turn.sh python triggertest.py <name>` checks choosing the keys to hold, with real key presses (parts: `choose`, `control`, `function`). Nothing can press fn there, so that part only checks that arrows and F keys don't count as fn.
    For Queue, `python nowsmd.py python queuetest.py <name>` checks it with `vmtest/fakespotify.py` in place of Spotify, which the test Mac doesn't have. `queuetest.py <name> <file>` uses a queue from a file. `queuestay.py <name>` checks that it stays open when a finger comes down on another control. `bash turn.sh python covertest.py <name>` checks covers, with real ones from the internet, and a false Spotify.
    For Switch Apps, `switchtest.py`, `switchedge.py` and `switchspace.py` check with real apps what ends up in front. `python nowsmd.py python switchtouch.py <name>` checks that the row is there as soon as a finger touches. `switchfull.py` checks that the row is there over apps in full screen. `switchglass.py <name> dark` takes stills of the popup while the finger moves. `bash snapslow.sh <project folder>`, then `python snapslow.py snapslow dark`, takes them with the popup 8 times slower.
    `python nowsmd.py python windowtest.py <name>` checks the windows in Switch Apps with real windows (parts: `windows`, `more`, `off`, `short`). `bash snapslow.sh <project folder> <name>`, then
@@ -220,6 +221,7 @@ python sim.py sheet ../build/sim/<name>-volume.mp4 3.5 4.2  # every frame betwee
 - `windows` goes down to the windows of an app in Switch Apps and up again. The shape there is best checked with `--slow 4` and `sheet`.
 - `permissions` goes from the first use of Switch Apps through the panel for its permissions to the windows. `override` is the same since macOS 27.3. In other scenes, everything is allowed. `badge` shows the badge in the Controls window and the drop with its text that is pulled out of it.
 - `settings` goes through the tabs of the Settings window, and what the demos in General play with each switch off and on.
+- `choosekeys` clicks keys on the keyboard in Controls to turn them on and off, also the last one, which stays on, and slides with the new one.
 - `keys` holds the left Option key, then the right one, then goes from one to the other, on the keyboard in Controls and during a slide.
 - `rest` shows the popup when a finger only touches a slider, and taps on it.
 - `close` shows how the popup closes after a slide, a quick tap and a quick swipe.
@@ -244,6 +246,7 @@ python sim.py sheet ../build/sim/<name>-volume.mp4 3.5 4.2  # every frame betwee
 | `python filmcontrols.py <name> dark` (or `light`) | From the menu: adding controls, making one tall, dragging one off, Practice with a slide, a press and a swipe, and a press on the desktop (about a minute). It leaves Night Shift off. |
 | `python filmturn.py <name> dark` (or `light`) | The switch for the direction: turning a slider, the songs and a tall control, Practice, and a slide up on the desktop (about 40 seconds). `turntest.py <name>` tests it. |
 | `bash turn.sh python filmset.py <name> dark` (or `light`) | The Settings window: from the menu to General, both switches with their demos, and on the desktop how the popup closes after a slide, a tap and a swipe (about 50 seconds) |
+| `bash turn.sh python filmtrigger.py <name> dark` (or `light`) | Choosing the keys to hold: from the menu to the keyboard, and on the desktop a slide with one that is on and one that is off (about 35 seconds) |
 | `python nowsmd.py python filmswitch.py <name> dark` (or `light`) | Switch Apps: adding it, and on the desktop going through all apps, back and forth between two, and to the left (about 40 seconds) |
 | `python nowsmd.py python filmcompare.py take <name> dark`, for two copies, then `python filmcompare.py join <name> <title> <name> <title> dark` | The popup of Switch Apps in two versions next to each other, with the same finger (about 20 seconds). It says how long the recorder stalled. |
 | `python nowsmd.py python filmwindows.py win dark` (or `light`) | The windows in Switch Apps: through the apps, down to the windows of one, across, up again and on to another app, with a pretended notch (about 25 seconds). `-zoom.mp4` shows the popup enlarged. |

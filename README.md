@@ -6,6 +6,7 @@ A Mac menu bar app that puts controls on your trackpad: slide along the top edge
 under it to change songs. More than a dozen other controls can join them, wherever you want them.
 
 Hold an **Option** key, left or right, and use a control with one finger. Without the key, the trackpad works as usual.
+You can choose other keys: Command, Control or fn.
 
 ## Controls
 
@@ -21,7 +22,7 @@ Switch Apps is a slider in parts, one for each app, and Queue is a list.
 | **Press** or tap for one thing | Play or Pause, Mute Sound, Mute Mic, Dark Mode, Keep Awake, Lock Screen, Display Off, Mission Control, Show Desktop, Screenshot |
 
 Volume and Songs are there from the start. Choose **Settings…** in the menu to change that. The window shows your
-trackpad with its controls as plates of glass on top, above it a faded keyboard with the two keys you can hold, and next to it a panel
+trackpad with its controls as plates of glass on top, above it a keyboard with the keys you can hold, and next to it a panel
 like Control Center with all there are:
 
 - Drag a control onto the trackpad to add it, or click it. Drag it off the trackpad to remove it.
@@ -29,12 +30,14 @@ like Control Center with all there are:
   next to it, and gets smaller if there is little room.
 - If you make one taller than it is wide, you slide or swipe up and down on it instead of left and right. To choose that
   yourself, point at it and click the small switch on its corner. It keeps its shape.
+- Click a key on the keyboard to turn it on or off. Those that are lit work, each by itself. You can choose fn, Control, and the left and right
+  Option and Command keys. One always stays on.
 - Changes apply when you let go and are remembered. **Reset Controls** brings back how it was at first.
 
 Click **Try** in that window to fill the screen and see your fingers live. The pointer hides and stays put
-until you press **Esc** or switch to another app. Option still works as usual meanwhile.
+until you press **Esc** or switch to another app. The key you hold still works as usual meanwhile.
 
-As long as you hold Option, what you opened stays open. Lift your finger, put it down again and go on from where you were, like
+As long as you hold the key, what you opened stays open. Lift your finger, put it down again and go on from where you were, like
 scrolling: turn the volume up further, swipe to one more song or go on through your apps. It doesn't matter where your finger comes down, unless it is on
 another control, which then takes over. In Queue, that only happens at the top of the list, so that you don't leave it by accident. Let go of the key to finish, and the popup closes right away. Only a pause symbol or a new song that has just come up stays until you could read it.
 
@@ -100,7 +103,7 @@ with the versions, the log and details about your Mac. Your user name is left ou
 
 ## If something doesn't work
 
-Run this and slide with Option held:
+Run this and slide with your key held:
 
 ```sh
 bash build-run.sh --debug

@@ -123,8 +123,8 @@ final class SlideTracker: @unchecked Sendable {
     func keepOpen() { lock.withLock { board.keepOpen() } }
 
     private func handle(device: UInt, touches: [Touch]) {
-        let held = OptionKeys.isHeld
-        if debug { print("option: \(held)  touches: \(touches)") }
+        let held = HeldKeys.isHeld
+        if debug { print("key: \(held)  touches: \(touches)") }
 
         lock.lock()
         defer { lock.unlock() }
@@ -293,7 +293,7 @@ final class SlideTracker: @unchecked Sendable {
     func check() -> Double? {
         lock.withLock {
             guard board.kind != nil else { return nil }
-            let quiet = ProcessInfo.processInfo.systemUptime - lastTime, held = OptionKeys.isHeld
+            let quiet = ProcessInfo.processInfo.systemUptime - lastTime, held = HeldKeys.isHeld
             if board.touchID != nil {
                 if quiet < Self.quietLimit { return Self.quietLimit - quiet }
                 update(device: activeDevice ?? 0, touches: [], held: held)

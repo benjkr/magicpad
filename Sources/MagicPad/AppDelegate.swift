@@ -4,6 +4,7 @@ import MagicPadCore
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static let jumpKey = "jumpsToFinger"
+    private static let triggerKey = "triggerKeys"
     private static let controlsKey = "controls"
     /// What versions with only a volume area and a song area saved.
     private static let areaKeys = (volume: "volumeArea", songs: "songArea")
@@ -36,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         Permission.forgetOldVersions()
         tracker.jumpsToFinger = UserDefaults.standard.bool(forKey: Self.jumpKey)
+        HeldKeys.chosen = TriggerKey.load(UserDefaults.standard.stringArray(forKey: Self.triggerKey))
         _ = guide
         tracker.controls = savedControls
         prepareControls()
@@ -237,6 +239,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.tracker.jumpsToFinger = $0
             UserDefaults.standard.set($0, forKey: Self.jumpKey)
         }
+        model.triggerKeys.set(HeldKeys.chosen)
+        model.onTriggerKeys = {
+            HeldKeys.chosen = $0
+            UserDefaults.standard.set(TriggerKey.save($0), forKey: Self.triggerKey)
+        }
         return SettingsWindow(model: model, guide: guide)
     }
 
@@ -296,11 +303,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private var usage: String {
-        let kinds = tracker.controls.map(\.kind)
+        let kinds = tracker.controls.map(\.kind), key = TriggerKey.name(of: HeldKeys.chosen)
         if kinds.isEmpty { return "No controls on the trackpad" }
         return Set(kinds) == Set(Control.standard.map(\.kind))
-            ? "Hold right ⌥, then slide for volume, press to pause or swipe for songs"
-            : "Hold right ⌥, then use your \(kinds.count == 1 ? "control" : "\(kinds.count) controls")"
+            ? "Hold \(key), then slide for volume, press to pause or swipe for songs"
+            : "Hold \(key), then use your \(kinds.count == 1 ? "control" : "\(kinds.count) controls")"
     }
 
     @objc private func showSettings() {

@@ -86,5 +86,8 @@ private final class ShieldView: NSView {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) { onPress?() }
-    override func rightMouseDown(with event: NSEvent) {}
+    override func rightMouseDown(with event: NSEvent) {
+        // While Control is held, macOS makes this out of a normal press.
+        if event.modifierFlags.contains(.control) { onPress?() }
+    }
 }
