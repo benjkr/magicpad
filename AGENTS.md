@@ -177,7 +177,24 @@ bash build-run.sh --debug    # print what it sees
 swift test                   # unit tests, needs Xcode
 ```
 
-## Test on the Windows PC
+## Check
+
+Run this after every change. It takes 3 to 8 seconds and needs no lock, because nothing appears on the test Mac's screen:
+
+```sh
+python sim/check.py        # the unit tests, and only the checks that the change affects
+python sim/check.py all    # all of them, once before a commit
+```
+
+- It uses the whole app in the simulation (see below), with fingers, clicks and keys. Waiting takes no time there, and the result doesn't depend on how busy the Mac is.
+- It knows from the last complete run which lines each group of checks uses, so nobody has to choose. That is in `build/reach.json` of the main folder, for all worktrees.
+- The checks are in `sim/checks/checks.py`. A new feature gets one for each thing that a person would notice, not for every case: rules about areas and gestures
+  belong in the unit tests. Keep a group under two seconds, and plant the mistake once to see that the check finds it.
+- If one fails, `build/check` has a picture of that moment. It is never only bad luck: the same code gives the same result.
+- **Live tests are the exception.** What talks to macOS is replaced in the simulation, so check.py says at the end which live test a change needs (`Only live: ...`).
+  Run those and no others. All of them only run before a release, which also shows whether the simulation still behaves like a real Mac.
+
+## Test live on the Windows PC
 
 The PC has a virtual Mac ([WSM](https://github.com/mxhm11cr/WSM)). The test scripts are in `build/livetest`, which git
 ignores, so they exist only on that PC. Run them from that folder in Git Bash. They need Python with Pillow, and ffmpeg.
@@ -186,7 +203,8 @@ ignores, so they exist only on that PC. Run them from that folder in Git Bash. T
    wait for the Mac to start. If it doesn't within a minute, run `F:\WSM\bin\wsmlaunch.exe com.apple.finder`. After a restart of the Mac, run `bash helpers.sh` once: its `/tmp` is empty then.
 2. **Build** (about 10 seconds): `bash try.sh <name> <project folder>` builds `~/t/<name>` there: a dev build whose fingers come from a
    script instead of a trackpad. Its app id and `/tmp` files have the name in them, so sessions with different names don't disturb each other.
-3. **Test**: `python fast2.py <project folder> <name>` runs the live checks and the unit tests, one after another. All must pass. To run only
+3. **Test**, but only what `sim/check.py` asks for: `python fast2.py <project folder> <name>` runs the live checks and the unit tests, one after another.
+   Builds and simulations at the same time make them fail for no reason. To run only
    some, put their names first: `python fast2.py arsenal keep <project folder> <name>`. A script of your own starts with `Rig` in `rig.py`,
    which waits for its turn on the screen, points, drags, uses fingers and takes stills. `shelfedge.py` is an example. `anim.py` takes stills in the
    middle of the animations. For changed animations, `bash slow.sh <project folder>` builds a copy called `slow` whose animations take 6 times
@@ -220,7 +238,7 @@ ignores, so they exist only on that PC. Run them from that folder in Git Bash. T
 Good to know:
 
 - All sessions share that Mac, its screen and `build/livetest`. `rig.lock` in that folder says that the screen is in use. Never run two
-  tests or films at once: both then give wrong results. In another worktree, work with a copy of the scripts, and check that nobody else uses the Mac.
+  tests or films at once: both then give wrong results. In another worktree, work with a copy of the scripts, and check that nobody else uses the Mac: a copy has a lock of its own.
   `bash turn.sh python <test>` waits for its turn first and then runs it with `nowsmd.py`, whose 100 seconds otherwise include the waiting.
 - The Mac sometimes clicks a window by itself, which ends Practice or brings another app to the front. That is not a bug in MagicPad. Close
   Finder's windows first, or run the test with `python nowsmd.py python <test>`, which pauses WSM's service meanwhile.
@@ -267,7 +285,7 @@ python sim.py sheet ../build/sim/<name>-volume.mp4 3.5 4.2  # every frame betwee
 - What talks to the Mac, like the volume or the trackpad, is replaced by the files in `sim/fake`. If such a file changes in the app, change its fake one in the
   same commit, or `sim.py build` fails.
 - `sim/kit` is the simulation itself: `clock.c` the time, `FakeWindows.swift` windows, the pointer and keys, `Recorder.swift` drawing and the video, `Script.swift` the steps.
-- The live checks above still say whether it works on a real Mac.
+- `sim/check.py` uses the same simulation without drawing it. `sim/kit/Driver.swift` takes its steps, and `Unpainted.swift` keeps SwiftUI from painting what nobody looks at.
 
 ## Film
 

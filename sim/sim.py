@@ -89,20 +89,37 @@ Steps, one after another:
 BUILD = r'''
 set -e
 export LC_ALL=C
-mkdir -p ~/t/sim-NAME/src ~/t/sim-NAME/obj
+# What another worktree has built is nearly the same.
+if [ ! -d ~/t/sim-NAME ] && [ -n "TESTS" ]; then
+    last=$(ls -dt ~/t/sim-chk-*/units 2>/dev/null | head -1)
+    [ -z "$last" ] || cp -Rcp $(dirname $last) ~/t/sim-NAME
+fi
+mkdir -p ~/t/sim-NAME/src ~/t/sim-NAME/obj ~/t/sim-NAME/tests
 cd ~/t/sim-NAME
 rm -rf in
 mkdir in
 tar -xzf - -C in
 mv in/*.png .
+if [ -n "TESTS" ]; then
+    rm -rf in-tests
+    mkdir in-tests
+    mv in/unit_* in-tests/
+    for f in in-tests/*; do cmp -s $f tests/${f#in-tests/unit_} || cp $f tests/${f#in-tests/unit_}; done
+    for f in tests/*; do [ -f in-tests/unit_${f#tests/} ] || rm $f; done
+fi
 for f in in/*; do cmp -s $f src/${f#in/} || cp $f src/; done
 for f in src/*; do [ -f in/${f#src/} ] || rm $f; done
 if [ ! -f libclock.dylib ] || [ src/clock.c -nt libclock.dylib ]; then
     clang -dynamiclib -O2 -framework CoreFoundation -install_name @executable_path/libclock.dylib -o libclock.dylib src/clock.c
 fi
 if [ ! -f obj/core.o ] || [ -n "$(find src -name 'core_*' -newer obj/core.o)" ]; then
-    swiftc -O -swift-version 5 -target x86_64-apple-macosx13.0 -wmo -parse-as-library -module-name MagicPadCore \
+    swiftc -O -swift-version 5 -target x86_64-apple-macosx13.0 -wmo -parse-as-library TESTS -enable-testing -module-name MagicPadCore \
         -emit-module -emit-module-path obj/MagicPadCore.swiftmodule -c src/core_*.swift -o obj/core.o
+fi
+units=
+if [ -n "TESTS" ] && { [ ! -f units ] || [ obj/core.o -nt units ] || [ -n "$(find tests -newer units -name '*.swift')" ]; }; then
+    swiftc -Onone TESTS -swift-version 5 -target x86_64-apple-macosx26.0 -module-name Units -wmo -I obj tests/*.swift obj/core.o -o units > obj/log-units 2>&1 &
+    units=$!
 fi
 python3 - <<'END'
 import glob, json, os
@@ -115,8 +132,9 @@ json.dump(outputs, open('obj/outputs.json', 'w'))
 open('obj/files', 'w').write('\n'.join(files))
 END
 rm -f obj/failed
-swiftc -Onone -DDEV_BUILD -swift-version 5 -target x86_64-apple-macosx26.0 -module-name MagicPad -incremental -enable-batch-mode -j 6 \
+swiftc -Onone TESTS -DDEV_BUILD -swift-version 5 -target x86_64-apple-macosx26.0 -module-name MagicPad -incremental -enable-batch-mode -j 6 \
     -output-file-map obj/outputs.json -I obj $(cat obj/files) obj/core.o -L. -lclock -o MagicPadSim > obj/log 2>&1 || touch obj/failed
+[ -z "$units" ] || wait $units || { rm -f units; touch obj/failed; grep -A4 -E 'swift.*error:' obj/log-units || true; }
 grep -A4 -E 'error:' obj/log || true
 [ ! -f obj/failed ] && echo built || { rm -f MagicPadSim; echo failed; exit 1; }
 '''
@@ -153,7 +171,7 @@ def pack(files):
     return packed.getvalue()
 
 
-def build(name, *scenes):
+def build(name, *scenes, tests=None):
     start = time.time()
     fakes = swift_files(os.path.join(HERE, 'fake'))
     files = {'core_' + f: data for f, data in swift_files(os.path.join(PROJECT, 'Sources', 'MagicPadCore')).items()}
@@ -161,7 +179,7 @@ def build(name, *scenes):
         if file not in fakes and file[:-6] not in HARDWARE:
             files[file] = data
     # The icon in the menu bar would be on the real screen.
-    files['AppDelegate.swift'] = files['AppDelegate.swift'].replace(b'        buildMenu()\n', b'')
+    files['AppDelegate.swift'] = files['AppDelegate.swift'].replace(b'        buildMenu()\n', b'\n')
     files.update({'Fake' + file: data for file, data in fakes.items()})
     for file, data in swift_files(os.path.join(HERE, 'kit')).items():
         files[file if file == 'main.swift' else 'Kit' + file] = data
@@ -170,7 +188,10 @@ def build(name, *scenes):
         files['Scene_' + os.path.basename(scene)] = read(scene).replace(b'\r\n', b'\n')
     for look in 'dark', 'light':
         files[f'desktop-{look}.png'] = read(HERE, f'desktop-{look}.png')
-    code, output = on_mac(BUILD.replace('NAME', name), pack(files))
+    files.update(tests or {})
+    # With tests, the program also writes down which lines of code it uses.
+    command = BUILD.replace('NAME', name).replace('TESTS', '-profile-generate -profile-coverage-mapping' if tests else '')
+    code, output = on_mac(command, pack(files))
     if not output:
         print('The Mac did not answer. Is it on?')
     print(output.decode(errors='replace').strip()[-4000:], f'in {time.time() - start:.1f} s')

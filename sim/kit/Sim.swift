@@ -32,6 +32,7 @@ final class Sim {
     private(set) var isDark = true
     private var recorder: Recorder!
     private let start: UInt64
+    private var began: UInt64 = 0
     private var isDone = false
     private var plans: [(time: Double, action: @MainActor () -> Void)] = []
     private var everyFrame: [@MainActor (Double) -> Void] = []
@@ -45,6 +46,8 @@ final class Sim {
     private(set) var time = 0.0
     /// Seconds of the video so far.
     private(set) var filmed = 0.0
+    /// How long the next frame is, if not always the same.
+    var nextStep: (() -> Double)?
 
     init(to output: URL) {
         self.output = output
@@ -98,6 +101,10 @@ final class Sim {
     /// Saves the next frame as a picture in full size.
     func still(_ name: String) { stills.append(output.deletingPathExtension().appendingPathExtension("\(name).png")) }
     func finish() { isDone = true }
+    /// How much time has passed for the app and for real, and for what.
+    var report: String { String(format: "%.1f s in %.1f s: ", filmed, Double(simReal() - began) / 1e9) + recorder.report + ", \(recorder.count) frames" }
+    /// Gives the pixels of a part of the next frame to `use`, counted from the top left.
+    func photograph(_ part: CGRect, _ use: @escaping ([UInt8]) -> Void) { recorder.photograph(part, use) }
 
     /// The camera is in front of everything. The app has to be told about it too, see `NotchBody.swift`.
     func drawNotch(_ size: CGSize) {
@@ -130,7 +137,7 @@ final class Sim {
     // MARK: Running
 
     func run() throws {
-        let began = simReal()
+        began = simReal()
         recorder = try Recorder(
             size: CGSize(width: region.width * scale, height: region.height * scale), videoHeight: videoHeight, fps: Int32(fps), to: output)
         stage.anchorPoint = .zero
@@ -162,6 +169,7 @@ final class Sim {
 
     private func frame() {
         let now = start + UInt64((time * 1e9).rounded())
+        if Recorder.isOff { simJump(now) }
         recorder.measure("timers") { while simNext(now) != 0 {
                 started += 1
                 if simSettings["TRACE"] != nil { Swift.print(String(format: "timer in frame %d, at %.4f", recorder.count, Double(simNow() - start) / 1e9)) }
@@ -192,8 +200,9 @@ final class Sim {
         // before it, Core Animation draws some layers without their animation. That was a flash in one frame.
         recorder.add(at: Double(now) / 1e9 + 2e-5, stills: stills)
         stills = []
-        filmed += 1 / fps
-        time += 1 / fps / slow
+        let step = nextStep?() ?? 1 / fps
+        filmed += step
+        time += step / slow
     }
     private var shownCursor: NSCursor?
     private var started = 0

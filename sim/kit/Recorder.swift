@@ -8,6 +8,7 @@ import VideoToolbox
 @_silgen_name("sim_start") func simStart()
 @_silgen_name("sim_now") func simNow() -> UInt64
 @_silgen_name("sim_next") func simNext(_ until: UInt64) -> Int32
+@_silgen_name("sim_jump") func simJump(_ to: UInt64)
 @_silgen_name("sim_real") func simReal() -> UInt64
 
 let simSettings = ProcessInfo.processInfo.environment
@@ -23,6 +24,9 @@ final class Recorder {
         init(_ buffer: CVPixelBuffer, _ texture: MTLTexture) { (self.buffer, self.texture) = (buffer, texture) }
     }
 
+    /// Nothing is drawn and there is no video, except when somebody asks for a picture. Animations go on all the same.
+    static let isOff = simSettings["CHECK"] != nil
+
     let root = CALayer()
     /// Of the video. The layers are drawn in full size.
     private let width: Int, height: Int, fps: Int32
@@ -32,7 +36,7 @@ final class Recorder {
     private let target: MTLTexture
     private let renderer: CARenderer
     private let flip: MTLRenderPipelineState
-    private let movie: Movie
+    private let movie: Movie!
     /// Also a hard limit, so that a mistake can't fill the memory of a Mac that others use too.
     private static let pictures = 40
     private let available = DispatchSemaphore(value: pictures)
@@ -90,8 +94,8 @@ final class Recorder {
         pass.fragmentFunction = library.makeFunction(name: "flip")
         pass.colorAttachments[0].pixelFormat = .bgra8Unorm
         flip = try device.makeRenderPipelineState(descriptor: pass)
-        movie = try Movie(width: width, height: height, fps: fps, url: url)
-        for _ in 0..<Self.pictures { free.append(makePicture(width, height)) }
+        movie = Self.isOff ? nil : try Movie(width: width, height: height, fps: fps, url: url)
+        for _ in Self.isOff ? 0..<0 : 0..<Self.pictures { free.append(makePicture(width, height)) }
         if simSettings["TIMES"] != nil { countPasses() }
     }
 
@@ -149,8 +153,50 @@ final class Recorder {
         add(CATransaction.self, hook, { [self] in measure("hold") { drawing.sync {} } }, 1)
     }
 
+    private var wanted: (part: CGRect, use: ([UInt8]) -> Void)?
+    func photograph(_ part: CGRect, _ use: @escaping ([UInt8]) -> Void) { wanted = (part, use) }
+
+    /// For checks: animations go on, but nothing is drawn unless somebody wants a picture, and then only that part.
+    private func tick(at time: Double) {
+        count += 1
+        if wanted != nil { Unpainted.paint() }
+        CATransaction.flush()
+        renderer.beginFrame(atTime: time, timeStamp: nil)
+        if let part = wanted?.part {
+            renderer.addUpdate(CGRect(x: part.minX, y: Double(fullHeight) - part.maxY, width: part.width, height: part.height))
+        }
+        _ = renderer.updateBounds()
+        if wanted != nil { renderer.render() }
+        renderer.endFrame()
+        guard let (part, use) = wanted else { return }
+        wanted = nil
+        let picture = makePicture(fullWidth, fullHeight), commands = queue.makeCommandBuffer()!
+        copy(to: picture, with: commands)
+        commands.commit()
+        commands.waitUntilCompleted()
+        CVPixelBufferLockBaseAddress(picture.buffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(picture.buffer, .readOnly) }
+        let base = CVPixelBufferGetBaseAddress(picture.buffer)!, row = CVPixelBufferGetBytesPerRow(picture.buffer)
+        use((Int(part.minY)..<Int(part.maxY)).flatMap { y in
+            UnsafeRawBufferPointer(start: base + y * row + Int(part.minX) * 4, count: Int(part.width) * 4)
+        })
+    }
+
+    private func copy(to picture: Picture, with commands: MTLCommandBuffer) {
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = picture.texture
+        pass.colorAttachments[0].loadAction = .dontCare
+        pass.colorAttachments[0].storeAction = .store
+        let encoder = commands.makeRenderCommandEncoder(descriptor: pass)!
+        encoder.setRenderPipelineState(flip)
+        encoder.setFragmentTexture(target, index: 0)
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        encoder.endEncoding()
+    }
+
     /// Adds the next frame: what the layers look like at this moment. With files, it is also saved as pictures.
     func add(at time: Double, stills: [URL] = []) {
+        if Self.isOff { return tick(at: time) }
         measure("wait") { available.wait() }
         let picture = lock.withLock { free.removeLast() }
         picture.uses = 2
@@ -176,17 +222,7 @@ final class Recorder {
                 isDrawing = false
                 let full = stills.isEmpty ? nil : makePicture(fullWidth, fullHeight)
                 let commands = queue.makeCommandBuffer()!
-                for picture in [picture, full].compactMap({ $0 }) {
-                    let pass = MTLRenderPassDescriptor()
-                    pass.colorAttachments[0].texture = picture.texture
-                    pass.colorAttachments[0].loadAction = .dontCare
-                    pass.colorAttachments[0].storeAction = .store
-                    let encoder = commands.makeRenderCommandEncoder(descriptor: pass)!
-                    encoder.setRenderPipelineState(flip)
-                    encoder.setFragmentTexture(target, index: 0)
-                    encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-                    encoder.endEncoding()
-                }
+                for picture in [picture, full].compactMap({ $0 }) { copy(to: picture, with: commands) }
                 commands.commit()
                 checking.async { [self] in
                     commands.waitUntilCompleted()
