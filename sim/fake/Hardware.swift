@@ -8,6 +8,8 @@ enum Fake {
     static var levels: [String: Double] = ["volume": 0.5, "brightness": 0.7, "keyboardLight": 0.4, "microphone": 0.6, "nightShift": 0.3]
     static var switches: Set<String> = []
     static var isPlaying = true
+    /// What the player was told, in the words of the one in the live tests.
+    static var music = ["PLAYING"]
     static var elapsed = 80.0, duration = 240.0
     static var heldKeys: Set<TriggerKey> = []
 
@@ -39,11 +41,30 @@ enum Trackpads {
 
 @MainActor
 final class PointerLock: NSObject {
+    private(set) static weak var shared: PointerLock?
     var onPress: (() -> Void)?
     var staysFrozen = false
-    func engage() {}
+    private var isEngaged = false
+    var isFrozen: Bool { isEngaged || staysFrozen }
+    /// What catches clicks, from the top left.
+    private(set) var shield: CGRect?
+    override init() {
+        super.init()
+        Self.shared = self
+    }
+    func engage() {
+        guard !isEngaged else { return }
+        isEngaged = true
+        NSObject.cancelPreviousPerformRequests(withTarget: self)
+        shield = CGRect(x: Sim.shared.pointer.x - 20, y: Sim.shared.pointer.y - 20, width: 40, height: 40)
+    }
     func hold() {}
-    func release() {}
+    func release() {
+        guard isEngaged else { return }
+        isEngaged = false
+        perform(#selector(lower), with: nil, afterDelay: 0.4)
+    }
+    @objc private func lower() { shield = nil }
 }
 
 @MainActor
@@ -92,10 +113,12 @@ enum MediaControl {
     static func togglePlayPause(_ completion: @escaping @MainActor (Bool?) -> Void) {
         Fake.isPlaying.toggle()
         let isPlaying = Fake.isPlaying
+        Fake.music.append(isPlaying ? "PLAYING" : "PAUSED")
         DispatchQueue.main.async { MainActor.assumeIsolated { completion(isPlaying) } }
     }
     static func skip(_ skip: Skip) {
         Fake.elapsed = 0
+        Fake.music.append(skip == .next ? "NEXT" : "PREVIOUS")
         NowPlaying.shared.number.map { NowPlaying.shared.number = max(0, $0 + (skip == .next ? 1 : -1)) }
     }
     static func position() -> PlaybackState.Position? {

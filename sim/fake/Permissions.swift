@@ -18,8 +18,18 @@ enum Permission: String, CaseIterable, Sendable {
     static func restart() {}
 }
 
-/// Not saved, so that simulations don't get in each other's way.
+/// What is saved stays in memory, see `Saved`.
 extension WindowsOffer {
-    static var saved = WindowsOffer(choice: true, wasSeen: true)
+    private static let choiceKey = "showsWindows", seenKey = "sawWindowsPanel"
+    static var saved: WindowsOffer {
+        get {
+            let defaults = UserDefaults.standard
+            return WindowsOffer(choice: defaults.object(forKey: choiceKey) as? Bool, wasSeen: defaults.bool(forKey: seenKey))
+        }
+        set {
+            UserDefaults.standard.set(newValue.choice, forKey: choiceKey)
+            UserDefaults.standard.set(newValue.wasSeen, forKey: seenKey)
+        }
+    }
     static var openAt: Date?
 }

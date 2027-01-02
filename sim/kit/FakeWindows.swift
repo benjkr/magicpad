@@ -47,6 +47,9 @@ enum FakeWindows {
         if isKey, window.canBecomeKey { makeKey(window) }
     }
 
+    /// Another app is in front now.
+    static func resign() { makeKey(nil) }
+
     private static func makeKey(_ window: NSWindow?) {
         guard window !== keyWindow else { return }
         let old = keyWindow
@@ -121,6 +124,7 @@ enum FakeWindows {
     }
 
     static func button(_ type: NSEvent.EventType, at point: CGPoint) {
+        if let lock = PointerLock.shared, type == .leftMouseDown, lock.shield?.contains(point) == true { lock.onPress?(); return }
         let point = bottomLeft(point)
         if type == .leftMouseDown {
             guard let window = windowUnder(point) else { return makeKey(nil) }

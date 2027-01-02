@@ -197,6 +197,10 @@ static void fire(mach_port_t port) {
     }
 }
 
+/// Moves the clock there before anything starts. What is due until then then comes late, like on a slow Mac, but only once: a timer that
+/// starts itself again is next due after that.
+void sim_jump(uint64_t to) { if (to > now) now = to; }
+
 /// Moves the clock to the next thing due until then, and starts that. If there is none, moves it there and returns 0.
 int sim_next(uint64_t until) {
     while (1) {

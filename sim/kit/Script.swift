@@ -21,7 +21,7 @@ final class Script {
         lines = text.split(whereSeparator: \.isNewline).map { line in
             line.prefix { $0 != "#" }.split(separator: " ").map(String.init)
         }.filter { !$0.isEmpty }
-        var controls = Control.save(Control.standard), notch: [Double]?, keys = TriggerKey.save(TriggerKey.standard)
+        var controls = Control.save(Control.standard), notch: [Double]?, keys = TriggerKey.save(TriggerKey.standard), isDecided = true
         while let line = lines.first {
             let numbers = line.dropFirst().compactMap(Double.init)
             switch line[0] {
@@ -36,7 +36,9 @@ final class Script {
                 if controls == Control.save(Control.standard) { controls = [:] }
                 controls[line[1]] = numbers
             case "empty": controls = ["none": []]
-            case "undecided": (WindowsOffer.saved, Permission.states) = (WindowsOffer(choice: nil, wasSeen: false), [:])
+            case "undecided":
+                isDecided = false
+                Permission.states = [:]
             case "override": Permission.needsOverride = true
             case "keys": keys = Array(line.dropFirst())
             case "notch":
@@ -46,7 +48,8 @@ final class Script {
                 // Not saved, so that simulations at the same time don't get in each other's way.
                 var settings: [String: Any] = ["controls": controls, "jumpsToFinger": false, "triggerKeys": keys]
                 if let notch { settings["notch"] = notch }
-                UserDefaults.standard.setVolatileDomain(settings, forName: UserDefaults.argumentDomain)
+                if isDecided { settings.merge(["showsWindows": true, "sawWindowsPanel": true]) { $1 } }
+                Saved.install(settings)
                 delegate.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
                 sim.eachFrame { [self] in step($0) }
                 return
@@ -136,8 +139,11 @@ final class Script {
 
 /// The app tells tests where things are by printing it.
 private var saidByApp: [String] = []
+/// For `Driver`, everything.
+var appLog: [String] = []
 func print(_ items: Any...) {
     let line = items.map { "\($0)" }.joined(separator: " ")
+    if Recorder.isOff { return appLog.append(line) }
     if ["tile ", "pad ", "window ", "buttons ", "size ", "guide ", "bubble "].contains(where: line.hasPrefix) { saidByApp.append(line) } else { Swift.print(line) }
 }
 
