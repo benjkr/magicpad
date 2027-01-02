@@ -107,7 +107,8 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 - MagicPad's own panels have no title, and `AppSwitcher` leaves out its windows without one. Otherwise MagicPad would be an app in the row while such a panel is open.
 - Trying to read another app's windows puts MagicPad in the list under Accessibility without a question. For Screen Recording there is no such way:
   macOS opens its own question the first time, and only that adds MagicPad to the list. Two of these questions would cover each other, so `PermissionGuide` waits for the first.
-- A program that is running may not hear that it was just allowed to record the screen. So `Permissions.swift` starts a second MagicPad with `--may-record`, which only answers that and quits.
+- A program that is running may not hear that it was just allowed to record the screen, and since macOS 27.3 also not that it may control other apps. So `Permissions.swift` starts a second
+  MagicPad with `--is-allowed`, which only answers that and quits. If that one may do more, the panel offers a restart. The test Mac has macOS 26, so there this can only be checked for the screen.
 - macOS gives what the user has allowed MagicPad to every app that fits the requirement in its signature. In a release, that is the identifier and the certificate, whose
   SHA-1 is `ReleaseCertificate` in `Info.plist`, and that the version isn't older than `PermissionsSince`. If one of the first two changes, macOS forgets the permissions, and installed copies refuse the update. So never change them. `build.sh`
   only signs with the identifier, which any program can use, so never allow such a copy anything on the user's Mac.

@@ -24,6 +24,12 @@ still asked
 allow accessibility some
 wait 1.6
 still some
+allow accessibility restart
+wait 1.2
+still restart
+move guide:325,116 .3
+click
+wait .3
 allow accessibility
 wait 1.4
 still accessibility
