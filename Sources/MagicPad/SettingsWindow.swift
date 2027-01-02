@@ -294,13 +294,32 @@ private final class FullScreenWindow: GlassWindow {
 /// A value that changes while a finger moves. Each has its own object, so that only the views that
 /// show it are updated, and not the whole scene.
 @MainActor
-final class Live<Value: Equatable>: ObservableObject {
+class Live<Value: Equatable>: ObservableObject {
     @Published private(set) var value: Value
 
     init(_ value: Value) { self.value = value }
 
     func set(_ new: Value) {
         if value != new { value = new }
+    }
+}
+
+/// Which one of several things it is. Each of them has a `Live` of its own that says whether it is that one, so that going from one
+/// to the next only updates these two and not all of them.
+@MainActor
+final class LiveOne<Thing: Hashable>: Live<Thing?> {
+    private var each: [Thing: Live<Bool>] = [:]
+
+    func isOn(_ thing: Thing) -> Live<Bool> {
+        if let known = each[thing] { return known }
+        let new = Live(value == thing)
+        each[thing] = new
+        return new
+    }
+
+    override func set(_ new: Thing?) {
+        super.set(new)
+        for (thing, isOn) in each { isOn.set(thing == new) }
     }
 }
 
@@ -346,7 +365,7 @@ final class TrackpadModel: ObservableObject {
     /// Whether they are different from how they were at first.
     let isCustom: Live<Bool>
     /// The control under the pointer, on the trackpad or in the arsenal.
-    let pointed = Live<ControlKind?>(nil)
+    let pointed = LiveOne<ControlKind>(nil)
     /// The switch on that control.
     let turnButton = Live(TurnButton.Phase.idle)
     /// What is missing for the windows in Switch Apps, which its control shows.
@@ -365,7 +384,7 @@ final class TrackpadModel: ObservableObject {
     /// How often a click tried to turn off a key that has to stay on.
     let refusedKeys = Live<[TriggerKey: Int]>([:])
     /// The one under the pointer.
-    let pointedKey = Live<TriggerKey?>(nil)
+    let pointedKey = LiveOne<TriggerKey>(nil)
     var onJumpsToFinger: ((Bool) -> Void)?
     var onShowsWindows: ((Bool) -> Void)?
     var onAllowMissing: (() -> Void)?

@@ -65,6 +65,15 @@ private struct PanelGlass<S: Shape>: ViewModifier {
     }
 }
 
+extension View {
+    /// Draws it once into a picture, until it changes. Otherwise every blur, shadow, mask and gradient in it is calculated again for each
+    /// picture on the screen in which something moves above, below or next to it. `edge` is how far it reaches past its frame, which
+    /// would be cut off. Not for glass, which has to see what is behind it.
+    func drawnOnce(edge: CGFloat = 0) -> some View {
+        padding(edge).drawingGroup().padding(-edge)
+    }
+}
+
 /// The light that catches the top and bottom edge of a piece of glass, like in Control Center.
 struct GlassRim<S: InsettableShape>: View {
     let shape: S

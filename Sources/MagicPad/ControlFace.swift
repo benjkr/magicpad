@@ -50,11 +50,13 @@ struct ControlFace: View {
 
     private func symbol(in height: CGFloat) -> some View {
         ControlSymbol(kind: kind, height: height * symbolPart, level: level)
-            // The arrows go the way the finger does.
-            .rotationEffect(.degrees(kind == .songs && !isAcross ? -90 : 0))
             .foregroundStyle(ink.opacity(isWhite ? 1 : 0.75))
             // Clear glass can have anything behind it.
             .shadow(color: .black.opacity(isWhite ? 0.45 : 0), radius: 2 * scale)
+            // That of a slider changes with the level, but only a few times on the whole way.
+            .drawnOnce(edge: 10 * scale)
+            // The arrows go the way the finger does.
+            .rotationEffect(.degrees(kind == .songs && !isAcross ? -90 : 0))
     }
 
     /// How much of a knob, a card or a key the symbol fills. Wide ones need to be lower.
@@ -71,25 +73,15 @@ struct ControlFace: View {
     private var slider: some View {
         let track = SliderTrack(isAcross: isAcross, length: length, side: side, scale: scale)
         let place = track.place(of: level ?? 0.5)
-        let height = 5 * scale
+        let height = 5 * scale, gap = (track.knob + 5 * scale) * (isSliding ? Self.held : 1)
+        // Counted from the knob, so that the line stays on it while they turn.
+        let start = -track.reach - place
         return ZStack {
-            ZStack(alignment: .leading) {
-                Capsule().fill(ink.opacity(0.22))
-                Capsule().fill(ink.opacity(level == nil ? 0 : 0.8)).frame(width: max(track.reach + place, height))
+            ZStack {
+                CutLine(start: start, end: track.reach - place, gap: gap, radius: gap / 2).fill(ink.opacity(0.22))
+                CutLine(start: start, end: start + max(track.reach + place, height), gap: gap, radius: gap / 2).fill(ink.opacity(level == nil ? 0 : 0.8))
             }
-            .frame(width: track.reach * 2, height: height)
-            // Counted from the knob, so that the line stays on it while they turn.
-            .offset(x: -place)
-            // Not under the knob, which is of glass.
-            .mask {
-                Rectangle().padding(-track.reach)
-                    .overlay {
-                        Circle().frame(width: track.knob + 5 * scale, height: track.knob + 5 * scale)
-                            .scaleEffect(isSliding ? Self.held : 1)
-                            .blendMode(.destinationOut)
-                    }
-                    .compositingGroup()
-            }
+            .frame(width: track.knob, height: height)
             // Drawn from left to right. On an upright control it goes from bottom to top.
             .rotationEffect(.degrees(isAcross ? 0 : -90))
             ZStack {
@@ -115,24 +107,18 @@ struct ControlFace: View {
         let place = track.place(ofPart: current, of: count)
         let shape = RoundedRectangle(cornerRadius: track.knob * 0.27, style: .continuous)
         return ZStack {
-            HStack(spacing: 0) {
+            ZStack {
                 ForEach(0..<count, id: \.self) { index in
-                    Capsule().fill(ink.opacity(index == current ? 0 : 0.4))
-                        .frame(width: part * 0.64, height: 5 * scale)
-                        .frame(width: part)
+                    let middle = (CGFloat(index) + 0.5) * part - length / 2
+                    // Clear of the grips.
+                    CutLine(
+                        start: middle - part * 0.32, end: middle + part * 0.32, gap: track.knob + 5 * scale, place: place, radius: track.knob * 0.27,
+                        most: max(length / 2 - 13 * scale, 0)
+                    )
+                    .fill(ink.opacity(index == current ? 0 : 0.4))
                 }
             }
-            .frame(width: length)
-            .mask {
-                // Clear of the grips, and not under the knob, which is of glass.
-                Rectangle().frame(width: max(length - 26 * scale, 0))
-                    .overlay {
-                        shape.frame(width: track.knob + 5 * scale, height: track.knob + 5 * scale)
-                            .offset(x: place)
-                            .blendMode(.destinationOut)
-                    }
-                    .compositingGroup()
-            }
+            .frame(width: track.knob, height: 5 * scale)
             .rotationEffect(.degrees(isAcross ? 0 : -90))
             ZStack {
                 Raised(shape: shape, scale: scale, isWhite: isWhite)
@@ -278,28 +264,72 @@ private struct CardDeck<Front: View, Symbol: View>: View, Animatable {
         let isFront = max(1 - depth, 0)
         // The outermost ones appear and disappear.
         let isShown = min(max((2.5 - depth) * 2, 0), 1)
-        return ZStack {
-            shape
-                .strokeBorder(ink.opacity(max(0.9 - 0.3 * depth, 0)), lineWidth: 1.2 * scale)
-                .background(shape.fill(ink.opacity(max(0.24 - 0.08 * depth, 0))))
-                .opacity(1 - isFront)
-            front(shape).opacity(isFront)
-            symbol(height).opacity(isFront)
-        }
-        .scaleEffect(size(at: place))
-        .offset(offset(at: place))
         // Of those behind, only what sticks out, because the one in front is of glass.
-        .mask {
-            Rectangle().padding(-height)
-                .overlay {
-                    if depth > 0.5 {
-                        let before = place - (place < 0 ? -1 : 1)
-                        shape.scaleEffect(size(at: before)).offset(offset(at: before)).blendMode(.destinationOut)
-                    }
-                }
-                .compositingGroup()
+        let card = frame(at: place), hole = depth > 0.5 ? frame(at: place - (place < 0 ? -1 : 1)) : .zero
+        return ZStack {
+            CardBehind(card: card, hole: hole).fill(ink.opacity(max(0.24 - 0.08 * depth, 0)))
+                .overlay(CardBehind(card: card, hole: hole, line: 1.2 * scale * size(at: place)).fill(ink.opacity(max(0.9 - 0.3 * depth, 0))))
+                .opacity(1 - isFront)
+            ZStack {
+                front(shape).opacity(isFront)
+                symbol(height).opacity(isFront)
+            }
+            .scaleEffect(size(at: place))
+            .offset(offset(at: place))
+            .clipShape(Around(hole: hole))
         }
         .opacity(isShown)
+    }
+
+    /// Where a card is, counted from the middle.
+    private func frame(at place: CGFloat) -> CGRect {
+        let middle = offset(at: place), long = height * 1.2 * size(at: place), short = height * size(at: place)
+        let card = isAcross ? CGSize(width: long, height: short) : CGSize(width: short, height: long)
+        return CGRect(x: middle.width - card.width / 2, y: middle.height - card.height / 2, width: card.width, height: card.height)
+    }
+}
+
+/// A card behind the front one, or only its edge, without what the next one covers. That is cut out of its shape, because a mask would be
+/// drawn into pictures of its own whenever something moves near it. Where they are is counted from the middle.
+private struct CardBehind: Shape {
+    var card: CGRect, hole: CGRect
+    /// How wide its edge is, or 0 for all of it.
+    var line: CGFloat = 0
+
+    var animatableData: AnimatablePair<AnimatablePair<CGRect.AnimatableData, CGRect.AnimatableData>, CGFloat> {
+        get { .init(.init(card.animatableData, hole.animatableData), line) }
+        set { (card.animatableData, hole.animatableData, line) = (newValue.first.first, newValue.first.second, newValue.second) }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        var path = Self.outline(card, in: rect)
+        if line > 0 { path = path.subtracting(Self.outline(card, in: rect, inset: line)) }
+        if hole.width > 0 { path = path.subtracting(Self.outline(hole, in: rect)) }
+        return Path(path)
+    }
+
+    static func outline(_ card: CGRect, in rect: CGRect, inset: CGFloat = 0) -> CGPath {
+        // One side is 1.2 times as long as the other.
+        let radius = (card.width + card.height) / 2.2 * 0.26
+        return Path(
+            roundedRect: card.offsetBy(dx: rect.midX, dy: rect.midY).insetBy(dx: inset, dy: inset),
+            cornerRadius: max(radius - inset, 0), style: .continuous
+        ).cgPath
+    }
+}
+
+/// Everything but what the next card covers, if there is anything.
+private struct Around: Shape {
+    var hole: CGRect
+
+    var animatableData: CGRect.AnimatableData {
+        get { hole.animatableData }
+        set { hole.animatableData = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let all = Path(rect.insetBy(dx: -rect.width, dy: -rect.height))
+        return hole.width > 0 ? Path(all.cgPath.subtracting(CardBehind.outline(hole, in: rect))) : all
     }
 }
 
@@ -322,5 +352,64 @@ private struct Raised<S: InsettableShape>: View {
                     lineWidth: scale)
             }
             .shadow(color: .black.opacity(isWhite ? 0.35 : 0.25), radius: 3 * scale, y: 1.5 * scale)
+            .drawnOnce(edge: 11 * scale)
+    }
+}
+
+/// A line with round ends and a gap for the knob on it, which is of glass. The gap is cut out of its shape, because it moves with the
+/// finger, and a mask would have to be drawn into pictures of its own each time. As high as its frame, and counted from the middle of that.
+private struct CutLine: Shape {
+    var start: CGFloat, end: CGFloat
+    /// How large the gap is, and where its middle is.
+    var gap: CGFloat, place: CGFloat = 0
+    let radius: CGFloat
+    /// It is cut off this far from the middle.
+    var most = CGFloat.infinity
+
+    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>> {
+        get { .init(.init(start, end), .init(gap, place)) }
+        set { (start, end, gap, place) = (newValue.first.first, newValue.first.second, newValue.second.first, newValue.second.second) }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let line = CGRect(x: rect.midX + start, y: rect.minY, width: max(end - start, 0), height: rect.height)
+        let hole = CGRect(x: rect.midX + place - gap / 2, y: rect.midY - gap / 2, width: gap, height: gap)
+        let isWhole = line.minX >= rect.midX - most && line.maxX <= rect.midX + most, hasGap = hole.intersects(line)
+        if hasGap, isWhole, let pieces = pieces(of: line, around: hole) { return pieces }
+        var path = Path(roundedRect: line, cornerRadius: min(line.width, line.height) / 2, style: .continuous).cgPath
+        if !isWhole {
+            path = path.intersection(CGPath(rect: CGRect(x: rect.midX - most, y: rect.minY, width: 2 * most, height: rect.height), transform: nil))
+        }
+        guard hasGap else { return Path(path) }
+        return Path(path.subtracting(Path(roundedRect: hole, cornerRadius: min(radius, gap / 2), style: .continuous).cgPath))
+    }
+
+    /// What is left and right of the gap. Cutting out any shape takes long for something that is done for every picture on the screen, and nearly
+    /// always it is just this. Nil where the gap is at the round end of the line.
+    private func pieces(of line: CGRect, around hole: CGRect) -> Path? {
+        let half = line.height / 2, round = min(radius, gap / 2), middle = line.midY
+        guard round > half else { return nil }
+        // On a round gap, the line ends a little later at its upper and lower edge than in its middle.
+        let bend = gap / 2 - round < half ? round - (round * round - half * half).squareRoot() : 0
+        let isLeft = hole.minX > line.minX, isRight = hole.maxX < line.maxX
+        guard !isLeft || hole.minX - line.minX > half, !isRight || line.maxX - hole.maxX > half else { return nil }
+        return Path { path in
+            if isLeft {
+                path.move(to: CGPoint(x: hole.minX + bend, y: line.maxY))
+                path.addLine(to: CGPoint(x: line.minX + half, y: line.maxY))
+                path.addArc(center: CGPoint(x: line.minX + half, y: middle), radius: half, startAngle: .degrees(90), endAngle: .degrees(270), clockwise: false)
+                path.addLine(to: CGPoint(x: hole.minX + bend, y: line.minY))
+                path.addQuadCurve(to: CGPoint(x: hole.minX + bend, y: line.maxY), control: CGPoint(x: hole.minX - bend, y: middle))
+                path.closeSubpath()
+            }
+            if isRight {
+                path.move(to: CGPoint(x: hole.maxX - bend, y: line.minY))
+                path.addLine(to: CGPoint(x: line.maxX - half, y: line.minY))
+                path.addArc(center: CGPoint(x: line.maxX - half, y: middle), radius: half, startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: false)
+                path.addLine(to: CGPoint(x: hole.maxX - bend, y: line.maxY))
+                path.addQuadCurve(to: CGPoint(x: hole.maxX - bend, y: line.minY), control: CGPoint(x: hole.maxX + bend, y: middle))
+                path.closeSubpath()
+            }
+        }
     }
 }

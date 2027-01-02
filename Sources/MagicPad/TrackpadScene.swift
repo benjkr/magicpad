@@ -1,3 +1,5 @@
+import AppKit
+import Combine
 import MagicPadCore
 import SwiftUI
 
@@ -422,36 +424,126 @@ private struct DotGrid: View {
 }
 
 /// The fingers as drops of glass, which bend the trackpad under them.
-struct Fingers: View {
-    @ObservedObject private var model: TrackpadModel
-    @ObservedObject private var touches: Live<[Touch]>
-    @ObservedObject private var slidingFinger: Live<Int32?>
-    private let size: CGSize
-    private let scale: CGFloat
+struct Fingers: NSViewRepresentable {
+    let model: TrackpadModel
+    let size: CGSize
+    let scale: CGFloat
 
-    init(model: TrackpadModel, size: CGSize, scale: CGFloat) {
-        self.model = model
-        touches = model.touches
-        slidingFinger = model.slidingFinger
-        self.size = size
-        self.scale = scale
+    func makeNSView(context: Context) -> FingersView { FingersView(model) }
+    func updateNSView(_ view: FingersView, context: Context) { view.set(size, scale) }
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: FingersView, context: Context) -> CGSize? { size }
+}
+
+/// Gives each finger a small view of its own, and only moves that. If they were a part of the window's view, SwiftUI would go
+/// over all of it for every movement, and Core Animation would draw the whole window again whenever one comes or goes.
+final class FingersView: NSView {
+    fileprivate struct Look: Equatable {
+        var isShown = false, isSliding = false
+        /// Whether it is on a control.
+        var isInside = false
+        /// Where it comes from and goes to, toward the middle of the trackpad. Only kept up to date for that.
+        var away = CGSize.zero
     }
+    private final class Finger {
+        let look: Live<Look>, holder = NSView()
+        var away = CGSize.zero
+        init(_ look: Live<Look>) { self.look = look }
+    }
+
+    private let model: TrackpadModel
+    private var fingers: [Int32: Finger] = [:]
+    private var size = CGSize.zero, scale: CGFloat = 1
+    private var changes: [AnyCancellable] = []
+    /// Until one has faded in or out, in seconds.
+    private static let fade = 0.6
+
+    init(_ model: TrackpadModel) {
+        self.model = model
+        super.init(frame: .zero)
+        wantsLayer = true
+        // Both often change one after the other. Before the next picture, `layout` shows what has come of it.
+        changes = [model.touches.objectWillChange, model.slidingFinger.objectWillChange].map { $0.sink { [weak self] in self?.needsLayout = true } }
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func set(_ size: CGSize, _ scale: CGFloat) {
+        guard size != self.size || scale != self.scale else { return }
+        fingers.values.forEach { $0.holder.removeFromSuperview() }
+        fingers = [:]
+        (self.size, self.scale) = (size, scale)
+        needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        guard size != .zero else { return }
+        let touches = model.touches.value, sliding = model.slidingFinger.value
+        for (id, finger) in fingers where !touches.contains(where: { $0.id == id }) {
+            fingers[id] = nil
+            finger.holder.clipsToBounds = false
+            var look = finger.look.value
+            (look.isShown, look.away) = (false, finger.away)
+            finger.look.set(look)
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.fade) { finger.holder.removeFromSuperview() }
+        }
+        for touch in touches {
+            let isSliding = touch.id == sliding, middle = CGPoint(x: size.width * touch.x, y: size.height * touch.y)
+            let away = CGSize(width: (size.width / 2 - middle.x) * 0.6, height: (middle.y - size.height / 2) * 0.6)
+            var look = Look(isSliding: isSliding, isInside: isSliding || model.items.contains { $0.isPlaced && $0.area.contains(touch) }, away: away)
+            let finger = fingers[touch.id] ?? add(touch.id, look)
+            finger.away = away
+            (look.isShown, look.away) = (true, finger.look.value.away)
+            finger.look.set(look)
+            // On whole pixels, like everything that SwiftUI draws.
+            let pixels = window?.backingScaleFactor ?? 2, side = finger.holder.frame.width
+            finger.holder.setFrameOrigin(CGPoint(
+                x: (middle.x * pixels).rounded() / pixels - side / 2, y: (middle.y * pixels).rounded() / pixels - side / 2))
+        }
+    }
+
+    private func add(_ id: Int32, _ look: Look) -> Finger {
+        let finger = Finger(Live(look)), holder = finger.holder
+        // With room for its springs.
+        let side = 70 * scale
+        holder.wantsLayer = true
+        holder.frame.size = CGSize(width: side, height: side)
+        let host = NSHostingView(rootView: FingerDrop(look: finger.look, scale: scale))
+        host.sizingOptions = []
+        host.frame = holder.bounds
+        holder.addSubview(host)
+        addSubview(holder)
+        fingers[id] = finger
+        // It has to be there before it fades in.
+        holder.layoutSubtreeIfNeeded()
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.fade) { [weak self] in
+            // When glass moves, everything is drawn again up to the next view that cuts it off.
+            if self?.fingers[id] === finger { holder.clipsToBounds = true }
+        }
+        return finger
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// One of them, in the middle of its view.
+private struct FingerDrop: View {
+    @ObservedObject var look: Live<FingersView.Look>
+    let scale: CGFloat
 
     var body: some View {
-        ZStack {
-            ForEach(touches.value, id: \.id) { touch in
-                finger(touch)
-                    .transition(.scale(scale: 0.4).combined(with: .opacity))
-                    .position(x: size.width * touch.x, y: size.height * (1 - touch.y))
-            }
-        }
-        .frame(width: size.width, height: size.height)
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: touches.value.map(\.id))
+        let isShown = look.value.isShown
+        drop
+            .scaleEffect(isShown ? 1 : 0.4)
+            .offset(isShown ? .zero : look.value.away)
+            .opacity(isShown ? 1 : 0)
+            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isShown)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .ignoresSafeArea()
     }
 
-    private func finger(_ touch: Touch) -> some View {
-        let isSliding = touch.id == slidingFinger.value
-        let isInside = isSliding || model.items.contains { $0.isPlaced && $0.area.contains(touch) }
+    private var drop: some View {
+        let isSliding = look.value.isSliding, isInside = look.value.isInside
         let diameter = 46 * scale * (isSliding ? 1.18 : 1)
         return ZStack {
             Color.clear.glass(in: Circle(), tint: isInside ? .accentColor.opacity(0.35) : nil)
@@ -464,6 +556,7 @@ struct Fingers: View {
                     lineWidth: 5 * scale)
                 .blur(radius: 3 * scale)
                 .clipShape(Circle())
+                .drawnOnce(edge: 9 * scale)
             GlassRim(shape: Circle(), strength: 1.5)
             // MagicPad goes by the exact center of the finger, so mark it.
             Circle().fill(Color.white).frame(width: 5 * scale, height: 5 * scale)

@@ -58,6 +58,8 @@ final class PerformanceRecorder {
     private var began = 0.0
     /// When the main thread started what it is doing.
     private var awake: Double?
+    /// How long it had worked until then, and what it did for the scene that begins now, in seconds of the processor.
+    private var workedBefore = 0.0, opening = 0.0
     private var current = ""
     private var steps: [PerformanceReport.Step] = []
     /// What the main thread knows about the current step.
@@ -71,7 +73,7 @@ final class PerformanceRecorder {
 
     func start() {
         guard state.value != .recording, state.value != .finishing else { return }
-        (file, steps, movers, layers, looks, use) = (nil, [], [:], [:], [:], ResourceUse())
+        (file, steps, movers, layers, looks, use, opening) = (nil, [], [:], [:], [:], ResourceUse(), 0)
         seconds.set(0)
         loads.set([])
         startFacts = Self.condition("at the start")
@@ -160,14 +162,16 @@ final class PerformanceRecorder {
         if current != old { lookSoon() }
     }
 
-    /// Ends the current step, and starts one with this scene.
-    private func next(_ scene: String) {
+    /// Ends the current step, and starts one with this scene. `turn` is how long the main thread has worked to open it.
+    private func next(_ scene: String, after turn: Double = 0) {
         guard let meter else { return }
-        let old = current, known = use
+        let old = current, known = use, moved = opening - turn
         current = scene
         use = ResourceUse()
+        opening = turn
         queue.async {
             var new = meter.read()
+            new.mainThread = max(0, new.mainThread + moved)
             // The time is from the counters, which are read a moment later.
             new.frames = known.frames
             new.late = known.late
@@ -197,7 +201,7 @@ final class PerformanceRecorder {
         for (activity, order) in [(CFRunLoopActivity.afterWaiting, CFIndex.min), (.beforeWaiting, CFIndex.max)] {
             let observer = CFRunLoopObserverCreateWithHandler(kCFAllocatorDefault, activity.rawValue, true, order) { [weak self] _, _ in
                 MainActor.assumeIsolated {
-                    if activity == .afterWaiting { self?.awake = CACurrentMediaTime() } else { self?.mainThreadRests() }
+                    if activity == .afterWaiting { self?.mainThreadWakes() } else { self?.mainThreadRests() }
                 }
             }
             guard let observer else { continue }
@@ -206,16 +210,24 @@ final class PerformanceRecorder {
         }
     }
 
+    private static var worked: Double { Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) / 1e9 }
+
+    private func mainThreadWakes() {
+        awake = CACurrentMediaTime()
+        workedBefore = Self.worked
+    }
+
     private func mainThreadRests() {
         defer { awake = nil }
         // Too short for something to come up or go away, and this happens hundreds of times a second.
         guard let awake, case let time = CACurrentMediaTime() - awake, time > 0.00005 else { return }
+        let scene = scene?() ?? PerformanceReport.nothing, isOther = scene != current, isOpening = PerformanceReport.belongsToNew(scene, after: current)
+        if isOpening { next(scene, after: Self.worked - workedBefore) }
         if time > 0.008 { use.slowTurns += 1 }
         if time > 0.033 { use.verySlowTurns += 1 }
         use.longestTurn = max(use.longestTurn, time)
-        let scene = scene?() ?? PerformanceReport.nothing
-        guard scene != current else { return }
-        next(scene)
+        guard isOther else { return }
+        if !isOpening { next(scene) }
         lookSoon()
     }
 

@@ -105,13 +105,27 @@ public struct PerformanceReport: Sendable {
         self.date = date
         self.system = system
         self.app = app
-        self.steps = steps
+        self.steps = Self.withoutWrongPower(steps)
         self.layers = layers
         self.movers = movers
         self.sample = sample
         self.sampleInterval = sampleInterval
         self.home = home
     }
+
+    /// Since macOS 27, the counter for the energy of the processor stands still for most apps, and can catch up all at once. Then nobody knows.
+    private static func withoutWrongPower(_ steps: [Step]) -> [Step] {
+        // In watts. No Mac's processor takes that much.
+        let most = 400.0
+        var steps = steps
+        for index in steps.indices where (steps[index].use.cpuEnergy ?? 0) > most * max(steps[index].use.length, 0.1) { steps[index].use.cpuEnergy = nil }
+        if !steps.contains(where: { ($0.use.cpuEnergy ?? 0) > 0 }) { for index in steps.indices { steps[index].use.cpuEnergy = nil } }
+        return steps
+    }
+
+    /// Whether what the main thread did while one scene became the other belongs to the new one. Opening and closing something is its own work, and
+    /// not that of the time when nothing was there.
+    public static func belongsToNew(_ new: String, after old: String) -> Bool { new != nothing && new != old }
 
     /// Everything together for each scene, the longest first.
     public var scenes: [(scene: String, times: Int, use: ResourceUse)] {
@@ -176,8 +190,8 @@ public struct PerformanceReport: Sendable {
             - The time of the graphics processor comes from what macOS says about each process. Should it not fit to what the processor says by its own account (under The \
             Mac), only compare the scenes with each other.
             - Frames are only those that MagicPad calculates itself (`Ticker`), and every view counts its own. Late ones came at least one picture too late. Blocked is \
-            how often the main thread was busy for more than 8 and more than 33 ms in one go, and the longest time.
-            - A dash means that macOS didn't say. Short scenes are less exact.
+            how often the main thread was busy for more than 8 and more than 33 ms in one go, and the longest time. Opening and closing something counts for that, and not for "\(Self.nothing)".
+            - A dash means that macOS didn't say. Since macOS 27, that is usually so for the power of the processor. Short scenes are less exact.
             - Recording itself takes a little: `sample` stops MagicPad for a moment every \(sampleInterval) ms, and `PerformanceRecorder` \
             looks what is on the screen whenever the main thread has done something. Reading the counters is not counted.
 
@@ -234,7 +248,7 @@ public struct PerformanceReport: Sendable {
         }
         if let calm, calm.frames > 0 { found.append("MagicPad calculated \(calm.frames) frames while nothing of it was on the screen. It should be none.") }
         if let calm, calm.length > 2, (calm.mainThread + calm.others) / calm.length > 0.01 {
-            found.append("With nothing on the screen, MagicPad still took \(Self.share(calm.mainThread + calm.others, of: calm.length)) of a core.")
+            found.append("With nothing on the screen, MagicPad still took \(Self.share(calm.mainThread + calm.others, of: calm.length)) of a core. Recording is a part of that.")
         }
         for (scene, _, use) in all where use.late > 0 && Double(use.late) / Double(max(use.frames, 1)) > 0.03 {
             found.append("\(scene): \(use.late) of \(use.frames) frames came too late.")

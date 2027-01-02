@@ -7,7 +7,6 @@ struct KeyboardBackdrop: View {
     @ObservedObject private var model: TrackpadModel
     @ObservedObject private var chosen: Live<Set<TriggerKey>>
     @ObservedObject private var held: Live<Set<TriggerKey>>
-    @ObservedObject private var pointed: Live<TriggerKey?>
     /// Otherwise it is in full screen, where it only fades out.
     private let isInWindow: Bool
 
@@ -16,7 +15,6 @@ struct KeyboardBackdrop: View {
         self.isInWindow = isInWindow
         chosen = model.triggerKeys
         held = model.heldKeys
-        pointed = model.pointedKey
     }
 
     /// What it may cover, in the window: the column of the trackpad, below the tabs.
@@ -32,16 +30,53 @@ struct KeyboardBackdrop: View {
         let unit = WindowLayout.pad.width / Self.keysPerPad
         let size = CGSize(width: Keys.columns * unit, height: Keys.rows * unit)
         let bottom = layout.smallPadCenter.y - layout.smallPad.height / 2 - Self.gap - Self.frame.minY
+        let place = CGPoint(x: layout.smallPadCenter.x + size.width / 2 - Keys.middle * unit, y: bottom - size.height / 2)
+        let isLit = !chosen.value.isDisjoint(with: held.value), goesOut = isLit ? nil : Animation.linear(duration: 0.3)
         ZStack {
-            ZStack {
+            // Without light, they always look the same. Then a picture of them is there instead, because all these masks would be drawn
+            // again whenever something moves near them.
+            faded(BlankKeys(unit: unit), unit, size, at: place)
+                .drawnOnce()
+                .modifier(Swap(share: isLit ? 1 : 0, isForLight: false))
+                .animation(goesOut, value: isLit)
+            faded(ZStack {
                 // Shines through between the keys.
                 ForEach(TriggerKey.allCases, id: \.self) { key in
                     KeyLight(unit: unit, key: Keys.place(of: key), isOn: chosen.value.contains(key) && held.value.contains(key))
                 }
                 BlankKeys(unit: unit)
+            }, unit, size, at: place)
+            .modifier(Swap(share: isLit ? 1 : 0, isForLight: true))
+            .animation(goesOut, value: isLit)
+            // They are where nothing fades.
+            ZStack {
+                ForEach(TriggerKey.allCases, id: \.self) { key in
+                    let place = Keys.frame(Keys.place(of: key), unit: unit), isOn = chosen.value.contains(key)
+                    Button { model.turn(key) } label: {
+                        KeyCap(key: key, unit: unit, isOn: isOn, isHeld: isOn && held.value.contains(key), isPointed: model.pointedKey.isOn(key))
+                            .frame(width: place.width, height: place.height)
+                    }
+                    .buttonStyle(KeyPress())
+                    .modifier(Refusal(model: model, key: key))
+                    .onHover { isOver in
+                        if isOver { model.pointedKey.set(key) } else if model.pointedKey.value == key { model.pointedKey.set(nil) }
+                    }
+                    .accessibilityLabel(key.title)
+                    .accessibilityAddTraits(isOn ? .isSelected : [])
+                    .position(x: place.midX, y: place.midY)
+                }
             }
+            .frame(width: size.width, height: size.height)
+            .position(place)
+        }
+        .frame(width: Self.frame.width, height: Self.frame.height)
+        .allowsHitTesting(isInWindow && !model.isPracticing)
+    }
+
+    /// Fades with the distance from the trackpad, and toward the tabs and the arsenal.
+    private func faded(_ keys: some View, _ unit: CGFloat, _ size: CGSize, at place: CGPoint) -> some View {
+        keys
             .mask(alignment: .bottom) {
-                // Fades with the distance from the trackpad.
                 RadialGradient(
                     stops: [
                         .init(color: .white.opacity(0.85), location: 0), .init(color: .white.opacity(0.7), location: 0.45),
@@ -58,37 +93,34 @@ struct KeyboardBackdrop: View {
                     }
             }
             .accessibilityHidden(true)
-            ForEach(TriggerKey.allCases, id: \.self) { key in
-                let place = Keys.frame(Keys.place(of: key), unit: unit), isOn = chosen.value.contains(key)
-                Button { model.turn(key) } label: {
-                    KeyCap(key: key, unit: unit, isOn: isOn, isHeld: isOn && held.value.contains(key), isPointed: pointed.value == key)
-                        .frame(width: place.width, height: place.height)
-                }
-                .buttonStyle(KeyPress())
-                .modifier(Refusal(model: model, key: key))
-                .onHover { isOver in
-                    if isOver { model.pointedKey.set(key) } else if pointed.value == key { model.pointedKey.set(nil) }
-                }
-                .accessibilityLabel(key.title)
-                .accessibilityAddTraits(isOn ? .isSelected : [])
-                .position(x: place.midX, y: place.midY)
+            .frame(width: size.width, height: size.height)
+            .position(place)
+            .frame(width: Self.frame.width, height: Self.frame.height)
+            .mask {
+                // Stays clear of the tabs,
+                LinearGradient(
+                    stops: [.init(color: .clear, location: 0.03), .init(color: .white, location: 0.35)], startPoint: .top, endPoint: .bottom)
             }
-        }
-        .frame(width: size.width, height: size.height)
-        .position(x: layout.smallPadCenter.x + size.width / 2 - Keys.middle * unit, y: bottom - size.height / 2)
-        .frame(width: Self.frame.width, height: Self.frame.height)
-        .mask {
-            // Stays clear of the tabs,
-            LinearGradient(
-                stops: [.init(color: .clear, location: 0.03), .init(color: .white, location: 0.35)], startPoint: .top, endPoint: .bottom)
-        }
-        .mask {
-            // and of the arsenal.
-            LinearGradient(
-                stops: [.init(color: .white, location: 0.94), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing)
-        }
-        .allowsHitTesting(isInWindow && !model.isPracticing)
+            .mask {
+                // and of the arsenal.
+                LinearGradient(
+                    stops: [.init(color: .white, location: 0.94), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing)
+            }
     }
+}
+
+/// Shows either the keys with light or the picture of them, and goes from one to the other from one frame to the next.
+private struct Swap: ViewModifier, Animatable {
+    /// 0 once all light is gone.
+    var share: Double
+    let isForLight: Bool
+
+    var animatableData: Double {
+        get { share }
+        set { share = newValue }
+    }
+
+    func body(content: Content) -> some View { content.opacity((share > 0.01) == isForLight ? 1 : 0) }
 }
 
 /// The lowest rows of a MacBook's keyboard, counted in keys from the upper left corner. Only the space bar is one key shorter,
@@ -222,7 +254,7 @@ private struct KeyCap: View {
     /// Whether it is chosen. If not, what is written on it is faint.
     let isOn: Bool
     let isHeld: Bool
-    let isPointed: Bool
+    @ObservedObject var isPointed: Live<Bool>
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -244,14 +276,15 @@ private struct KeyCap: View {
                 shape.fill(LinearGradient(colors: cap.body, startPoint: .top, endPoint: .bottom))
                 // A little lighter than the others, which are faded.
                 shape.fill(.white.opacity(isDark ? 0.05 : 0))
-                shape.fill((isDark ? Color.white : .black).opacity(isPointed ? (isDark ? 0.07 : 0.04) : 0))
-                    .animation(.easeOut(duration: 0.12), value: isPointed)
+                shape.fill((isDark ? Color.white : .black).opacity(isPointed.value ? (isDark ? 0.07 : 0.04) : 0))
+                    .animation(.easeOut(duration: 0.12), value: isPointed.value)
                 shape.strokeBorder(LinearGradient(colors: cap.edge, startPoint: .top, endPoint: .bottom), lineWidth: 1)
                 // Light doesn't show on a light keyboard.
                 shape.strokeBorder(.black.opacity(isDark || !isOn ? 0 : 0.75), lineWidth: 1.5)
                     .animation(.easeOut(duration: 0.2), value: isOn)
                 legend(isDark ? .white : .black)
                     .shadow(color: KeyLight.color.opacity(isDark && isOn ? 0.9 : 0), radius: unit * 0.07)
+                    .drawnOnce(edge: unit * 0.25)
                     .opacity(isOn ? 1 : 0.4)
                     .animation(.easeOut(duration: 0.2), value: isOn)
             }
@@ -267,6 +300,7 @@ private struct KeyCap: View {
             shape.stroke(KeyLight.color.opacity(0.27), lineWidth: unit * 0.18).blur(radius: unit * 0.13)
             shape.stroke(.white.opacity(0.38), lineWidth: unit * 0.04).blur(radius: unit * 0.025)
         }
+        .drawnOnce(edge: unit * 0.5)
     }
 
     /// As on a MacBook, the symbol is on the side of the space bar.

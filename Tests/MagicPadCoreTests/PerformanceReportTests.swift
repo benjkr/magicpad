@@ -75,6 +75,28 @@ final class PerformanceReportTests: XCTestCase {
         XCTAssertEqual(sum.windowServerGPU, 0.2)
     }
 
+    func testLeavesOutPowerThatCannotBeTrue() {
+        func power(_ energies: [Double?]) -> [Double?] {
+            report(energies.enumerated().map { index, energy in
+                var one = step(Double(index), "Popup")
+                one.use.cpuEnergy = energy
+                return one
+            }).steps.map(\.use.cpuEnergy)
+        }
+        XCTAssertEqual(power([0, 0, 0]), [nil, nil, nil])
+        XCTAssertEqual(power([0, 3, nil]), [0, 3, nil])
+        XCTAssertEqual(power([0, 3564, 0]), [nil, nil, nil])
+        XCTAssertEqual(power([2, 3564]), [2, nil])
+    }
+
+    func testOpeningSomethingIsNotIdle() {
+        let nothing = PerformanceReport.nothing
+        XCTAssertTrue(PerformanceReport.belongsToNew("Popup", after: nothing))
+        XCTAssertTrue(PerformanceReport.belongsToNew("Queue", after: "Popup"))
+        XCTAssertFalse(PerformanceReport.belongsToNew(nothing, after: "Popup"))
+        XCTAssertFalse(PerformanceReport.belongsToNew("Popup", after: "Popup"))
+    }
+
     func testStaysShortEnoughToPaste() {
         let calm = (0..<300).map { step(Double($0), "Nothing") }
         XCTAssertLessThanOrEqual(report(calm).timeline.count, PerformanceReport.longestTimeline)

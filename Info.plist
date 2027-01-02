@@ -13,9 +13,9 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.14.0</string>
+    <string>0.14.1</string>
     <key>CFBundleVersion</key>
-    <string>29</string>
+    <string>30</string>
     <key>ReleaseCertificate</key>
     <string>609a8e4105d9727ddde45adaf9bf995bff167601</string>
     <key>PermissionsSince</key>

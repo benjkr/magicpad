@@ -34,7 +34,7 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 | `Sources/MagicPad/PermissionGuide.swift`, `Permissions.swift`, `Sources/MagicPadCore/WindowsOffer.swift` | The panel that offers these windows and helps to allow what they need, what it asks macOS and opens in System Settings, and when it comes up by itself. It asks macOS once a second what is allowed, but only while it is open. |
 | `Sources/MagicPad/PermissionBadge.swift` | The badge on Switch Apps in the Controls window while something isn't allowed, and what a click on it opens: a drop of glass that is pulled out of the badge and stays attached to it, with one short line of text and a button that leads to that panel. The user chose this out of three designs, because before that, nothing showed where the bubble came from. Orange if windows need it, gray after Not Now or if only pictures are missing. |
 | `Sources/MagicPad/WindowDots.swift` | The dots below an icon in Switch Apps, one for each window of an app that has several. They use the same list as the windows below the icon, so they are only there when that is turned on. |
-| `Sources/MagicPad/LiquidBody.swift`, `Sources/MagicPadCore/LiquidOutline.swift` | Glass in the shape of several boxes that flow together like drops: the drawer of Queue, and the drop around the chosen one there and in Switch Apps. A line around them masks a blur, which takes about 1.5 ms for each picture. Apple's own merging glass took 3 for a row of icons alone. |
+| `Sources/MagicPad/LiquidBody.swift`, `Sources/MagicPadCore/LiquidOutline.swift` | Glass in the shape of several boxes that flow together like drops: the drawer of Queue, and the drop around the chosen one there and in Switch Apps. A line around them masks a blur, which takes about 1.5 ms for each picture. A single box needs no mask, only round corners. Apple's own merging glass took 3 for a row of icons alone. |
 | `Sources/MagicPadCore/StickyDrop.swift` | The drop of glass around the chosen one: a body, which leans toward the finger, and a tail that comes just behind. It gets a little longer on its way but stays one drop: with a tail that held on and a thread that tore, the user found it way too sticky. To the windows, it goes down first and then to the side. The core calls the way to the windows up, whichever way it is on the screen: only `height(of:)` in `ChooseGesture.swift` says that the finger goes down for it. |
 | `Sources/MagicPadCore/SongList.swift` | Queue: what Spotify's program says, how the list is after a change, and what to tell it. The queue can change while a finger is on it, so commands go by the song and not by its place. |
 | `Sources/MagicPad/SongQueue.swift` | Queue: runs `spotify_cli` from inside Spotify's app, which nothing documents, and keeps track of what comes next. One run takes a while, so the list is read before it is needed. |
@@ -139,6 +139,10 @@ for the volume or swiping under it to change songs. More can be dragged onto it 
 - `build.sh` calls the compiler directly, because `swift build` processes Apple's frameworks again for every new folder. The first build on a
   Mac still has to, later ones take seconds. Updaters up to 0.8.0 run
   `build-run.sh --install <app>` from the source of the new release and wait for the line that starts with "Built ", so keep both.
+- Every blur, shadow, mask, masked gradient and group with an opacity is drawn into pictures of its own, again for each picture on the screen in which something
+  moves near it, also if it never changes itself. Keep what stays the same with `drawnOnce()` (`Glass.swift`), which cuts off what reaches past its frame by more
+  than `edge`. Never use it for glass, or for what changes while it moves: then it is drawn again each time. There, cut the shape itself (`CutLine`), or use a
+  corner radius instead of a mask (`LiquidBody`). In 0.14.0, pointing at a control in Controls took 430 of these pictures for each frame, and now it is about 50.
 - Animations: `Stage` draws each part once and hands the movement to Core Animation. Never lay out or redraw per
   frame. That is what made Practice stutter before.
 - Things only tests need (`--window`, `--update`, `UPDATE_FROM`) go inside `#if DEV_BUILD`. `DEV_BUILD=1 bash build.sh`
@@ -152,13 +156,17 @@ A file called `MagicPad-perf-….md` is from Record Performance on the user's Ma
 2. WindowServer draws the glass. So if it is busy, look at the pieces of blur and their sizes in that scene: a large one that is hardly visible costs as much as one that is. A blur is drawn again whenever
    something behind it or in it changes. Then look at what moves: views with many frames, and animations without an end.
 3. If MagicPad's own processor time is high, go by the functions. `???` is code of Apple's that has no names.
-4. Change it, check with `sim` that it looks the same, and measure both versions on the test Mac with `rectest.py`, which records the same slides each time.
+4. Change it, check with `sim` that it looks the same, and compare how much both versions have to draw: `python sim.py run <name> <scene> --times` says how many passes and pixels
+   Core Animation takes for each frame, and `SIM_ENV=PASSES=1` in front lists them by size. That is the same each time, with `retina` in the scene as on the user's Mac. To find
+   out what a pass is for, take one thing out. Times and percentages on the test Mac say little, because its graphics card changes its speed all the time.
+   `rectest.py` still shows whether recording works.
 5. Tell the user which number should go down, and ask for a new recording. Only that shows whether it did.
 
 - A scene gets its name from `scene` in `Overlay`, `AppRow`, `QueueDrawer`, `PermissionGuide` and `SettingsWindow`. Something new that can be on the screen needs one too, in `prepareRecorder` in `AppDelegate.swift`.
 - Anything that moves by itself for every picture has to use `Ticker`, or its frames are missing in the file.
 - The file must not have anything private in it: no titles, songs, names of apps or pictures. It stays in `~/Library/Logs/MagicPad`, where any program can read it.
 - Watts come from Apple's private IOReport, which only Macs with Apple silicon fill in. The test Mac doesn't, so there they are always missing.
+  Since macOS 27, those of the processor stand still for apps without a private entitlement, so the file leaves them out.
 
 ## Build and run on a Mac
 
@@ -224,6 +232,8 @@ Good to know:
 `sim` makes videos of the interface without playing it: MagicPad's own views run with a clock that jumps from frame to frame, and
 Core Animation draws them into pictures instead of onto a screen, with real Liquid Glass and blur. Use it first for anything about looks and animations.
 Nothing appears on the test Mac's screen, so it needs no lock, and sessions can use it at the same time. It works from any worktree and simulates that one.
+But together, they may not run more than about four scenes at once: with many more, QEMU needed 8.5 GB, and WSM shut the Mac down.
+So with several agents, give them one queue for it, and look at the memory of `qemu-system-x86_64` first. Crashes of a simulation (exit 139) under such a load say nothing.
 
 ```sh
 cd sim
