@@ -218,6 +218,17 @@ final class AppRowContent: NSView {
 
     /// Only runs while something moves.
     private lazy var ticker = Ticker(for: self) { [weak self] in self?.step(by: $0) ?? false }
+    /// For the demo in the settings, which has one clock for everything that moves there. Then it only moves with `drive`.
+    var isDriven = false
+    private var hasToMove = false
+
+    private func move() {
+        if isDriven { hasToMove = true } else { ticker.start() }
+    }
+
+    func drive(by seconds: Double) {
+        if hasToMove { hasToMove = step(by: seconds) }
+    }
 
     init(notch: Notch = Notch(size: CGSize(width: 190, height: 32), isReal: true)) {
         self.notch = notch
@@ -283,7 +294,7 @@ final class AppRowContent: NSView {
         go(to: nil)
         keeper = choice.index
         (up, across) = (Self.follower(420, 40, from: up), Self.follower(386, 39.3, from: across))
-        ticker.start()
+        move()
     }
 
     /// Without a movement.
@@ -438,19 +449,20 @@ final class AppRowContent: NSView {
         go(to: part)
         // The first picture doesn't wait for the screen.
         if isSwitched { step(by: 0) }
-        ticker.start()
+        move()
     }
 
     /// The drop settles on what is chosen.
     func letGo() {
         guard finger != nil else { return }
         finger = nil
-        ticker.start()
+        move()
     }
 
     /// Doesn't keep the pictures of the windows either.
     func stop() {
         ticker.stop()
+        hasToMove = false
         withoutAnimation { cards.forEach { $0.removeFromSuperlayer() } }
         cards = []
         windows = nil

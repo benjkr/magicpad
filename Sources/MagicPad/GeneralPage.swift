@@ -73,6 +73,7 @@ struct GeneralPage: View {
             switches
             RecorderCard()
         }
+        .background { DemoClock(demos: [model.jumpDemo, model.windowsDemo]) }
         .position(x: WindowLayout.window.width / 2, y: WindowLayout.arsenal.midY)
     }
 

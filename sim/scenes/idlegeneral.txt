@@ -1,0 +1,14 @@
+# General, with nobody doing anything: only the demos
+region 440 90 1080 760
+control volume 0 1 .78 1
+control songs 0 1 .5 .74
+control apps .1 .9 .1 .4
+retina
+wait .3
+open
+wait .5
+move window:532,27 .3
+wait .1
+click
+move window:532,620 .3
+wait 7.5
