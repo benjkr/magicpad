@@ -508,7 +508,8 @@ final class FingersView: NSView {
         let side = 70 * scale
         holder.wantsLayer = true
         holder.frame.size = CGSize(width: side, height: side)
-        let host = NSHostingView(rootView: FingerDrop(look: finger.look, scale: scale))
+        let host = DemoBeat.View(rootView: FingerDrop(look: finger.look, scale: scale))
+        host.beat = model.beat
         host.sizingOptions = []
         host.frame = holder.bounds
         holder.addSubview(host)

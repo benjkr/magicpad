@@ -13,13 +13,16 @@ func withoutAnimation(_ change: () -> Void) {
 final class Ticker: NSObject {
     private weak var view: NSView?
     private let step: (Double) -> Bool
+    /// At most so many pictures a second, or as many as the screen shows.
+    private let rate: Float?
     private var link: AnyObject?
     private var last = 0.0
     private var isFirst = true
 
     /// `step` gets the seconds since the last time, and returns whether anything still has to move.
-    init(for view: NSView, step: @escaping (Double) -> Bool) {
+    init(for view: NSView, rate: Float? = nil, step: @escaping (Double) -> Bool) {
         self.view = view
+        self.rate = rate
         self.step = step
     }
 
@@ -29,6 +32,7 @@ final class Ticker: NSObject {
         isFirst = true
         if #available(macOS 14.0, *) {
             let link = view.displayLink(target: self, selector: #selector(tick))
+            if let rate { link.preferredFrameRateRange = CAFrameRateRange(minimum: rate / 2, maximum: rate, preferred: rate) }
             link.add(to: .main, forMode: .common)
             self.link = link
         } else {
