@@ -44,6 +44,7 @@ private struct PlateGlass<Fill: View>: View {
                     lineWidth: 5 * scale)
                 .blur(radius: 3 * scale)
                 .clipShape(shape)
+                .drawnOnce(edge: 9 * scale)
             GlassRim(shape: shape, strength: 1.6)
         }
     }
@@ -94,7 +95,7 @@ struct PlateSymbol: View {
 }
 
 /// A shadow around the plate, but not under it, where it would darken the clear glass.
-private struct CastShadow: View {
+struct CastShadow: View {
     let shape: RoundedRectangle
     let opacity: Double
     let radius: CGFloat
@@ -111,6 +112,7 @@ private struct CastShadow: View {
                     .overlay(shape.padding(reach).blendMode(.destinationOut))
                     .compositingGroup()
             }
+            .drawingGroup()
             .padding(-reach)
     }
 }

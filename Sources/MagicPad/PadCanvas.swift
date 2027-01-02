@@ -8,10 +8,15 @@ import SwiftUI
 struct Grips: View {
     @ObservedObject var look: Live<ControlItem.Look>
     /// They are quiet until the pointer is on their control, so that its symbol is what stands out.
-    @ObservedObject var pointed: Live<ControlKind?>
-    let kind: ControlKind
-    let size: CGSize
+    @ObservedObject private var isPointed: Live<Bool>
+    private let size: CGSize
     @Environment(\.colorScheme) private var colorScheme
+
+    init(look: Live<ControlItem.Look>, pointed: LiveOne<ControlKind>, kind: ControlKind, size: CGSize) {
+        self.look = look
+        isPointed = pointed.isOn(kind)
+        self.size = size
+    }
 
     var body: some View {
         // On a small plate they are smaller, to stay clear of its symbol and round corners.
@@ -34,8 +39,9 @@ struct Grips: View {
             }
             .padding(.vertical, inset - min(4, height * 0.1) / 2)
         }
-        .opacity(look.value.tile != nil ? 0 : pointed.value == kind || look.value.isLifted ? 1 : 0.3)
-        .animation(.easeOut(duration: 0.15), value: pointed.value == kind)
+        .drawnOnce(edge: 6)
+        .opacity(look.value.tile != nil ? 0 : isPointed.value || look.value.isLifted ? 1 : 0.3)
+        .animation(.easeOut(duration: 0.15), value: isPointed.value)
         .placed(look.value, in: size, scale: 1)
     }
 
@@ -54,13 +60,19 @@ struct TurnButton: View {
     enum Phase { case idle, pointed, pressed }
 
     @ObservedObject var look: Live<ControlItem.Look>
-    @ObservedObject var pointed: Live<ControlKind?>
+    @ObservedObject private var isPointed: Live<Bool>
     @ObservedObject var phase: Live<Phase>
-    let kind: ControlKind
-    let size: CGSize
+    private let size: CGSize
     @Environment(\.colorScheme) private var colorScheme
 
-    private var isShown: Bool { pointed.value == kind && !look.value.isLifted && look.value.tile == nil }
+    init(look: Live<ControlItem.Look>, pointed: LiveOne<ControlKind>, phase: Live<Phase>, kind: ControlKind, size: CGSize) {
+        self.look = look
+        isPointed = pointed.isOn(kind)
+        self.phase = phase
+        self.size = size
+    }
+
+    private var isShown: Bool { isPointed.value && !look.value.isLifted && look.value.tile == nil }
     private var isDark: Bool { colorScheme == .dark }
     private var isUpright: Bool { look.value.area.axis == .upright }
     private var ink: Color { isDark ? .white : .black.opacity(0.8) }
@@ -91,7 +103,11 @@ struct TurnButton: View {
         .background(Capsule().fill(.white.opacity(isDark ? (phase.value == .idle ? 0.06 : 0.18) : (phase.value == .idle ? 0.4 : 0.8))))
         .panelGlass(in: Capsule())
         .overlay(GlassRim(shape: Capsule(), strength: 1.4))
-        .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
+        // A picture, because the shadow of glass is calculated again for each step of the animation.
+        .background {
+            CastShadow(
+                shape: RoundedRectangle(cornerRadius: Self.box.height / 2, style: .continuous), opacity: 0.7, radius: 4.25, y: 2)
+        }
         .scaleEffect(phase.value == .pressed ? 0.88 : isShown ? 1 : 0.6)
         .opacity(isShown ? 1 : 0)
         .animation(.spring(response: 0.25, dampingFraction: 0.7), value: isShown)

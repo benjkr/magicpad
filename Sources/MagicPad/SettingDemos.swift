@@ -27,6 +27,7 @@ private final class DemoFinger {
     let pad: TrackpadModel
     private(set) var board: ControlBoard
     private(set) var place: CGPoint?
+    private var slide: SlideTracker.Slide?
     private var moves: [Move] = []
     private var next = 0
     private var speed = CGVector.zero
@@ -55,11 +56,12 @@ private final class DemoFinger {
         let isHeld = move(by: seconds)
         let touches = place.map { [Touch(id: 1, x: $0.x, y: $0.y)] } ?? []
         let event = board.update(touches: touches, triggerHeld: isHeld, time: clock, begin: { _ in level }, count: { count }, parts: parts)
-        pad.setTouches(touches)
-        if let kind = board.kind, let touchID = board.touchID {
-            pad.setSlide(.init(kind: kind, touchID: touchID, progress: board.progress))
-        } else {
-            pad.setSlide(nil)
+        // Most of the time, it only rests.
+        if touches != pad.touches.value { pad.setTouches(touches) }
+        let new = board.kind.flatMap { kind in board.touchID.map { SlideTracker.Slide(kind: kind, touchID: $0, progress: board.progress) } }
+        if new != slide {
+            slide = new
+            pad.setSlide(new)
         }
         return event?.gesture
     }
@@ -81,6 +83,8 @@ private final class DemoFinger {
         let share = 1 - exp(-seconds * 14)
         speed.dx += (wanted.dx - speed.dx) * share
         speed.dy += (wanted.dy - speed.dy) * share
+        // Otherwise it never quite stops, and everything is drawn again and again for less than can be seen.
+        if wanted == .zero, hypot(speed.dx, speed.dy) < 0.004 { speed = .zero }
         if let old = place {
             place = CGPoint(x: min(max(old.x + speed.dx * seconds, 0.03), 0.97), y: min(max(old.y + speed.dy * seconds, 0.03), 0.97))
         }
@@ -103,7 +107,7 @@ private struct DemoClock: NSViewRepresentable {
         private let step: @MainActor (Double) -> Void
         private let still: Double
         private lazy var ticker = Ticker(for: self) { [weak self] in
-            guard let self, window?.isVisible == true else { return false }
+            guard let self, let window, window.isVisible, window.occlusionState.contains(.visible) else { return false }
             step($0)
             return true
         }
@@ -123,7 +127,13 @@ private struct DemoClock: NSViewRepresentable {
             guard let window else { return }
             // It stops when the window closes, and goes on when that is there again.
             NotificationCenter.default.addObserver(self, selector: #selector(start), name: NSWindow.didBecomeKeyNotification, object: window)
+            // The same while other windows cover it, or it is in another space.
+            NotificationCenter.default.addObserver(self, selector: #selector(goOn), name: NSWindow.didChangeOcclusionStateNotification, object: window)
             start()
+        }
+
+        @objc private func goOn() {
+            if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { ticker.start() }
         }
 
         @objc private func start() {
@@ -141,20 +151,36 @@ struct DemoDesktop: View {
 
     var body: some View {
         let isDark = colorScheme == .dark
+        // Each by itself: half transparent, as one picture they would have other colors.
         ZStack {
             LinearGradient(
                 colors: isDark
                     ? [Color(red: 0.07, green: 0.13, blue: 0.36), Color(red: 0.3, green: 0.16, blue: 0.48)]
                     : [Color(red: 0.55, green: 0.75, blue: 0.98), Color(red: 0.83, green: 0.72, blue: 0.97)],
                 startPoint: .topLeading, endPoint: .bottomTrailing)
-            RadialGradient(colors: [Color(red: 0.98, green: 0.45, blue: 0.5).opacity(0.75), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 260)
-            RadialGradient(colors: [Color(red: 0.2, green: 0.72, blue: 0.9).opacity(0.6), .clear], center: UnitPoint(x: 0.1, y: 0.15), startRadius: 0, endRadius: 230)
+                .drawnOnce()
+            RadialGradient(colors: [Color(red: 0.98, green: 0.45, blue: 0.5).opacity(0.75), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 260).drawnOnce()
+            RadialGradient(colors: [Color(red: 0.2, green: 0.72, blue: 0.9).opacity(0.6), .clear], center: UnitPoint(x: 0.1, y: 0.15), startRadius: 0, endRadius: 230).drawnOnce()
         }
     }
 }
 
 /// A small trackpad with a finger on it, as in Practice.
 private struct DemoPad: View {
+    let model: TrackpadModel
+    let size: CGSize
+    let scale: CGFloat
+
+    var body: some View {
+        // For the shadow of a control at the edge.
+        let edge = 40 * scale
+        Apart(content: DemoScene(model: model, size: size, scale: scale).padding(edge))
+            .padding(-edge)
+            .frame(width: size.width, height: size.height)
+    }
+}
+
+private struct DemoScene: View {
     @ObservedObject var model: TrackpadModel
     let size: CGSize
     let scale: CGFloat
@@ -169,6 +195,24 @@ private struct DemoPad: View {
             Fingers(model: model, size: size, scale: scale)
         }
         .frame(width: size.width, height: size.height)
+    }
+}
+
+/// Draws something that always moves apart from the rest of the window. Otherwise SwiftUI goes over the whole window for each of its pictures.
+private struct Apart<Content: View>: NSViewRepresentable {
+    let content: Content
+
+    func makeNSView(context: Context) -> NSHostingView<Content> {
+        let view = ApartView(rootView: content)
+        view.sizingOptions = []
+        return view
+    }
+    func updateNSView(_ view: NSHostingView<Content>, context: Context) { view.rootView = content }
+    /// Otherwise AppKit measures it again each time.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSHostingView<Content>, context: Context) -> CGSize? { proposal.replacingUnspecifiedDimensions() }
+
+    private final class ApartView: NSHostingView<Content> {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 }
 

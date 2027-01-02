@@ -29,7 +29,8 @@ final class BlurView: NSView {
     private static let makeFilter = NSSelectorFromString("filterWithType:")
     static let isAvailable = layerType != nil && filterType?.responds(to: makeFilter) == true
 
-    private let backdrop: CALayer
+    /// Only blurs. Its size is that of the view.
+    let backdrop: CALayer
 
     var radius = 0.0 {
         didSet {
@@ -72,8 +73,8 @@ final class BlurView: NSView {
         }
         backdrop.filters = filters
         backdrop.setValue(true, forKey: "windowServerAware")
-        // Half the resolution is enough for something blurred.
-        backdrop.setValue(0.5, forKey: "scale")
+        // Half the resolution is enough for something blurred, and a quarter if it is blurred a lot.
+        backdrop.setValue(radius > 20 ? 0.25 : 0.5, forKey: "scale")
         // Not the view's own layer, because AppKit removes the filters from that.
         layer?.addSublayer(backdrop)
     }

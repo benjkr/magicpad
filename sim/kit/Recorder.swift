@@ -92,7 +92,30 @@ final class Recorder {
         flip = try device.makeRenderPipelineState(descriptor: pass)
         movie = try Movie(width: width, height: height, fps: fps, url: url)
         for _ in 0..<Self.pictures { free.append(makePicture(width, height)) }
+        if simSettings["TIMES"] != nil { countPasses() }
     }
+
+    /// Counts what Core Animation has the graphics processor do: how often it draws into a picture, and how many pixels these have. Every
+    /// blur, mask and piece of glass takes some of their own. Unlike the time it takes, this is the same each time and on every Mac.
+    private func countPasses() {
+        let name = NSSelectorFromString("renderCommandEncoderWithDescriptor:")
+        guard let sample = queue.makeCommandBuffer(), let method = class_getInstanceMethod(object_getClass(sample), name) else { return }
+        typealias Make = @convention(c) (AnyObject, Selector, MTLRenderPassDescriptor) -> AnyObject?
+        let make = unsafeBitCast(method_getImplementation(method), to: Make.self)
+        let counting: @convention(block) (AnyObject, MTLRenderPassDescriptor) -> AnyObject? = { [self] buffer, pass in
+            if isDrawing, let texture = pass.colorAttachments[0].texture {
+                let width = pass.renderTargetWidth > 0 ? pass.renderTargetWidth : texture.width, height = pass.renderTargetHeight > 0 ? pass.renderTargetHeight : texture.height
+                passes += 1
+                // The picture itself isn't drawn as a whole, only what has changed.
+                if texture === target { return make(buffer, name, pass) }
+                pixels += width * height
+                if simSettings["PASSES"] != nil { lock.withLock { sizes[width << 16 | height, default: 0] += 1 } }
+            }
+            return make(buffer, name, pass)
+        }
+        method_setImplementation(method, imp_implementationWithBlock(counting))
+    }
+    private var isDrawing = false, passes = 0, pixels = 0, sizes: [Int: Int] = [:]
 
     private func makePicture(_ width: Int, _ height: Int) -> Picture {
         var buffer: CVPixelBuffer?
@@ -146,9 +169,11 @@ final class Recorder {
                 if !changed.isEmpty, !changed.isNull {
                     drawn += 1
                     area += changed.width * changed.height / (renderer.bounds.width * renderer.bounds.height)
+                    isDrawing = true
                     renderer.render()
                 }
                 renderer.endFrame()
+                isDrawing = false
                 let full = stills.isEmpty ? nil : makePicture(fullWidth, fullHeight)
                 let commands = queue.makeCommandBuffer()!
                 for picture in [picture, full].compactMap({ $0 }) {
@@ -220,7 +245,10 @@ final class Recorder {
 
     var report: String {
         spent.sorted { $0.value > $1.value }.filter { $0.value > 0.02 }.map { String(format: "%@ %.2f", $0.key, $0.value) }.joined(separator: ", ")
-            + String(format: ", %d drawn, %.0f%% of each", drawn, area / Double(max(drawn, 1)) * 100)
+            + String(
+                format: ", %d drawn, %.0f%% of each, %.1f passes with %.2f million pixels for each", drawn, area / Double(max(drawn, 1)) * 100,
+                Double(passes) / Double(max(drawn, 1)), Double(pixels) / Double(max(drawn, 1)) / 1e6)
+            + sizes.sorted { $0.value * ($0.key >> 16) * ($0.key & 0xffff) > $1.value * ($1.key >> 16) * ($1.key & 0xffff) }.prefix(40).map { "\n  \($0.value)x \($0.key >> 16)x\($0.key & 0xffff)" }.joined()
     }
 }
 

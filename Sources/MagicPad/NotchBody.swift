@@ -85,6 +85,12 @@ final class NotchBody {
 
     func move(to frame: CGRect, radius: CGFloat, with motion: Motion?) {
         for layer in [fill, rim] { layer.move(to: Self.reaching(frame), radius: radius, with: motion) }
+        // Otherwise the shadow is made from a picture of the shape, for each picture on the screen. Core Animation can't move this one
+        // along with the rest. It goes on further up, where it has no round corners.
+        fill.shadowPath = motion == nil && frame.width > 2 * radius
+            ? CGPath(
+                roundedRect: CGRect(x: 0, y: -100, width: frame.width, height: fill.bounds.height + 100), cornerWidth: radius, cornerHeight: radius, transform: nil)
+            : nil
         // Only where its sides reach the edge, and not just its round corners.
         let ear = min(max(frame.maxY - radius, 0), Self.ear)
         // They overlap a little, so that no line is left between them.

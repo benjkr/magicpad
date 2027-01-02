@@ -71,7 +71,7 @@ private struct ArsenalGlass: View {
 private struct ArsenalTile: View {
     @ObservedObject private var model: TrackpadModel
     @ObservedObject private var drag: Live<ControlMover.Drag?>
-    @ObservedObject private var pointed: Live<ControlKind?>
+    @ObservedObject private var pointed: Live<Bool>
     private let kind: ControlKind
     private let width: CGFloat
     @Environment(\.colorScheme) private var colorScheme
@@ -81,13 +81,13 @@ private struct ArsenalTile: View {
         self.kind = kind
         self.width = width
         drag = model.mover.drag
-        pointed = model.pointed
+        pointed = model.pointed.isOn(kind)
     }
 
     /// Whether its control goes back there when it is let go now.
     private var isLit: Bool { drag.value?.returning == kind }
     private var isAway: Bool { model.has(kind) }
-    private var isPointed: Bool { !isAway && pointed.value == kind }
+    private var isPointed: Bool { !isAway && pointed.value }
     private var isDark: Bool { colorScheme == .dark }
     private var ink: Color { isDark ? .white : .black.opacity(0.8) }
 
@@ -152,6 +152,7 @@ private struct ArsenalTile: View {
                 startPoint: .top, endPoint: .bottom))
             .overlay(GlassRim(shape: shape, strength: isPointed ? 1.3 : 0.7))
             .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+            .drawnOnce(edge: 8)
     }
 
     /// Shows how it is used.
