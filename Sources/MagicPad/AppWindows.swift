@@ -14,11 +14,14 @@ enum AppWindows {
         let title: String
         let size: CGSize
         let isMinimized: Bool
-        fileprivate let element: AXUIElement
+        /// Whether it is in a space that wasn't shown when MagicPad looked.
+        let isElsewhere: Bool
+        /// Nil for one in another space that MagicPad has never seen in a space that was shown.
+        fileprivate let element: AXUIElement?
 
         /// One that doesn't exist, for `WindowsDemo`.
         static func drawn(_ id: UInt32, _ title: String) -> Self {
-            Self(id: id, title: title, size: CGSize(width: 640, height: 420), isMinimized: false, element: AXUIElementCreateSystemWide())
+            Self(id: id, title: title, size: CGSize(width: 640, height: 420), isMinimized: false, isElsewhere: false, element: nil)
         }
     }
 
@@ -64,30 +67,124 @@ enum AppWindows {
         AXIsProcessTrustedWithOptions([override.target: target] as CFDictionary)
     }
 
-    /// Those in the space where the user is and minimized ones, always in the same order: the oldest one first. `front` is
-    /// the one that comes to the front with the app. Nil if the app doesn't answer.
-    static func windows(of id: pid_t, name: String) -> (all: [Window], front: Int)? {
+    /// Those in all spaces and minimized ones, always in the same order: the oldest one first. `front` is the one that comes to the front with
+    /// the app. Nil if the app doesn't answer. The app itself leaves out windows in other spaces, so those come from `hidden`, which are
+    /// all of its windows that can't be seen now.
+    static func windows(of id: pid_t, name: String, hidden: [ListedWindow]) -> (all: [Window], front: Int)? {
         let app = AXUIElementCreateApplication(id)
         AXUIElementSetMessagingTimeout(app, patience)
         guard let elements = value(kAXWindowsAttribute, of: app) as? [AXUIElement] else { return nil }
-        let windows = elements.compactMap { window($0, of: name) }
+        // Also those that don't count as windows here, so that they aren't taken for ones in other spaces.
+        let here = Dictionary(elements.map { (number(of: $0), $0) }) { first, _ in first }
+        let others = hidden.filter { here[$0.id] == nil }
+        let seen = lock.withLock { () -> [UInt32: AXUIElement] in
+            let old = (Self.seen[id] ?? [:]).filter { one in others.contains { $0.id == one.key } }
+            Self.seen[id] = old.merging(here) { $1 }
+            return old
+        }
+        let windows = elements.compactMap { window($0, of: name) } + elsewhere(others, of: name, seen: seen)
         // They come in the order in which they lie on top of each other.
-        let main = value(kAXMainWindowAttribute, of: app)
-        let front = windows.first { !$0.isMinimized && main != nil && CFEqual($0.element, main) }
+        let main = mainWindow(of: app)
+        let front = windows.first { window in !window.isMinimized && main.map { isSame(window, $0) } ?? false }
             ?? windows.first { !$0.isMinimized } ?? windows.first
         let sorted = windows.enumerated().sorted { ($0.element.id, $0.offset) < ($1.element.id, $1.offset) }.map(\.element)
         return (sorted, sorted.firstIndex { $0 == front } ?? 0)
     }
 
-    /// Its app has to be in front already.
-    static func bringToFront(_ window: Window) {
-        if window.isMinimized { AXUIElementSetAttributeValue(window.element, kAXMinimizedAttribute as CFString, kCFBooleanFalse) }
-        AXUIElementPerformAction(window.element, kAXRaiseAction as CFString)
-        // So that it is also the one that gets what is typed.
-        AXUIElementSetAttributeValue(window.element, kAXMainAttribute as CFString, kCFBooleanTrue)
+    private static func elsewhere(_ hidden: [ListedWindow], of app: String, seen: [UInt32: AXUIElement]) -> [Window] {
+        guard !hidden.isEmpty, let shown = Spaces.shown else { return [] }
+        return hidden.filter { $0.isElsewhere(in: Spaces.of([$0.id]) ?? [], shown: shown) }.compactMap {
+            // That one knows its title for sure, and what kind of window it is.
+            if let element = seen[$0.id], value(kAXSubroleAttribute, of: element) != nil { return window(element, of: app, isElsewhere: true) }
+            return Window(
+                id: $0.id, title: WindowTitle.short($0.title, app: app), size: CGSize(width: $0.width, height: $0.height),
+                isMinimized: false, isElsewhere: true, element: nil)
+        }
     }
 
-    private static func window(_ element: AXUIElement, of app: String) -> Window? {
+    private static let lock = NSLock()
+    /// The windows of each app that were in a space that was shown at some point. The app doesn't list them once they are in another one, but
+    /// they still answer.
+    private static var seen: [pid_t: [UInt32: AXUIElement]] = [:]
+
+    /// Call this when an app has quit.
+    static func forget(_ id: pid_t) { lock.withLock { seen[id] = nil } }
+
+    /// The front one of an app whose windows are of no kind that Accessibility knows. Only good for looking at it.
+    static func plain(_ window: ListedWindow, of app: String) -> Window {
+        Window(
+            id: window.id, title: WindowTitle.short(window.title, app: app), size: CGSize(width: window.width, height: window.height),
+            isMinimized: false, isElsewhere: false, element: nil)
+    }
+
+    private static func isSame(_ window: Window, _ element: AXUIElement) -> Bool {
+        window.element.map { CFEqual($0, element) } ?? (window.id == number(of: element))
+    }
+
+    private static func mainWindow(of app: AXUIElement) -> AXUIElement? {
+        value(kAXMainWindowAttribute, of: app).flatMap { CFGetTypeID($0) == AXUIElementGetTypeID() ? ($0 as! AXUIElement) : nil }
+    }
+
+    /// Call this first for one that is minimized.
+    static func restore(_ window: Window) {
+        guard window.isMinimized, let element = window.element else { return }
+        AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+    }
+
+    /// Its app has to be in front already. If the window is in another space, macOS goes there. False if that didn't work, which is so for
+    /// one that MagicPad has never seen.
+    @discardableResult
+    static func bringToFront(_ window: Window) -> Bool {
+        guard let element = window.element, AXUIElementPerformAction(element, kAXRaiseAction as CFString) == .success else { return false }
+        // So that it is also the one that gets what is typed.
+        AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
+        return true
+    }
+
+    /// The same after `makeMain`, which also works for one that MagicPad has never seen. False if the app didn't do it in time.
+    static func bringMainToFront(_ window: Window, of id: pid_t) -> Bool {
+        guard let element = found(window, of: id) else { return false }
+        lock.withLock { seen[id, default: [:]][window.id] = element }
+        return AXUIElementPerformAction(element, kAXRaiseAction as CFString) == .success
+    }
+
+    /// The app needs a moment until the window is its main one.
+    private static func found(_ window: Window, of id: pid_t) -> AXUIElement? {
+        let app = AXUIElementCreateApplication(id), end = ProcessInfo.processInfo.systemUptime + Double(patience)
+        AXUIElementSetMessagingTimeout(app, patience)
+        repeat {
+            if let main = mainWindow(of: app), number(of: main) == window.id {
+                AXUIElementSetMessagingTimeout(main, patience)
+                return main
+            }
+            usleep(5000)
+        } while ProcessInfo.processInfo.systemUptime < end
+        return nil
+    }
+
+    private typealias PostEvent = @convention(c) (UnsafeMutablePointer<UInt64>, UnsafeMutablePointer<UInt8>) -> Int32
+    private static let postEvent: PostEvent? = {
+        let library = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_NOW)
+        return dlsym(library, "SLPSPostEventRecordTo").map { unsafeBitCast($0, to: PostEvent.self) }
+    }()
+
+    /// Makes a window the main one of its app, whichever space it is in. Apps do that when someone clicks a window, so this tells the app about
+    /// a click on it, at a place where there is nothing. It does nothing while the app is in front.
+    static func makeMain(_ window: Window, of process: UInt64) {
+        guard let postEvent, window.id != 0 else { return }
+        var process = process, event = [UInt8](repeating: 0, count: 0xF8)
+        event[0x04] = 0xF8
+        event[0x3A] = 0x10
+        for place in 0x20..<0x30 { event[place] = 0xFF }
+        withUnsafeBytes(of: window.id.littleEndian) { for (index, byte) in $0.enumerated() { event[0x3C + index] = byte } }
+        // Down and up.
+        for kind: UInt8 in [1, 2] {
+            event[0x08] = kind
+            _ = postEvent(&process, &event)
+        }
+    }
+
+    private static func window(_ element: AXUIElement, of app: String, isElsewhere: Bool = false) -> Window? {
         AXUIElementSetMessagingTimeout(element, patience)
         // All at once, because each question takes its time.
         let names = [kAXSubroleAttribute, kAXTitleAttribute, kAXSizeAttribute, kAXMinimizedAttribute]
@@ -103,7 +200,7 @@ enum AppWindows {
         if CFGetTypeID(values[2]) == AXValueGetTypeID() { AXValueGetValue(values[2] as! AXValue, .cgSize, &size) }
         return Window(
             id: number(of: element), title: WindowTitle.short(values[1] as? String ?? "", app: app), size: size,
-            isMinimized: isMinimized, element: element)
+            isMinimized: isMinimized, isElsewhere: isElsewhere, element: element)
     }
 
     private static func value(_ name: String, of element: AXUIElement) -> CFTypeRef? {

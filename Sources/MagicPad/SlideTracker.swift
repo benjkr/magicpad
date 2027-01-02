@@ -238,7 +238,7 @@ final class SlideTracker: @unchecked Sendable {
         let windows = choices?.windows(at: reach.choice.index)
         // An app that is alone and has one window leaves nothing to choose.
         guard entries.count > 1 || windows != nil else { return }
-        if windows != nil { choices?.takePictures(at: reach.choice.index) }
+        choices?.takePictures(at: reach.choice.index)
         var part = board.partReach
         send {
             if case .reached(_, let last, _, let lastPart) = $0.events.last {

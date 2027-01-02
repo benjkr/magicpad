@@ -15,18 +15,28 @@ enum WindowPictures {
 
     static var isAllowed: Bool { CGPreflightScreenCaptureAccess() }
 
-    /// Takes a few milliseconds, also for windows below others. Apple's own way for this takes far longer. Nil if there
-    /// is no picture.
-    static func picture(of window: UInt32, fitting size: CGSize) -> CGImage? {
+    /// The largest one for `WindowPreview`, in pixels.
+    private static let previewSize = CGSize(width: 1600, height: 1100)
+
+    /// A small one that fills `size`, and a large one. Takes a few milliseconds, also for windows below others and in other spaces. Apple's own
+    /// way for this takes far longer. Nil if there is no picture.
+    static func pictures(of window: UInt32, fitting size: CGSize) -> (small: CGImage, large: CGImage)? {
         guard window != 0, let connection, let capture else { return nil }
         var id = window
         guard let found = capture(connection(), &id, 1, options)?.takeRetainedValue() as? [AnyObject],
               let first = found.first, CFGetTypeID(first) == CGImage.typeID
         else { return nil }
-        // The whole one would take megabytes for each window. This is twice as large as it is shown, for Retina screens.
         let image = first as! CGImage
         guard image.width > 1, image.height > 1 else { return nil }
-        let scale = min(max(size.width * 2 / CGFloat(image.width), size.height * 2 / CGFloat(image.height)), 1)
+        let width = CGFloat(image.width), height = CGFloat(image.height)
+        // Also if it needn't get smaller: macOS would only hand over what is in it once it is drawn, on the main thread.
+        guard let large = scaled(image, by: min(previewSize.width / width, previewSize.height / height, 1)),
+              // Twice as large as it is shown, for Retina screens.
+              let small = scaled(image, by: min(max(size.width * 2 / width, size.height * 2 / height), 1)) else { return nil }
+        return (small, large)
+    }
+
+    private static func scaled(_ image: CGImage, by scale: CGFloat) -> CGImage? {
         let width = Int((CGFloat(image.width) * scale).rounded(.up)), height = Int((CGFloat(image.height) * scale).rounded(.up))
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(
