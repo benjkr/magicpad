@@ -25,6 +25,7 @@ private final class DemoFinger {
     }
 
     let pad: TrackpadModel
+    let beat = DemoBeat()
     private(set) var board: ControlBoard
     private(set) var place: CGPoint?
     private var slide: SlideTracker.Slide?
@@ -37,6 +38,7 @@ private final class DemoFinger {
 
     init(_ control: Control) {
         pad = TrackpadModel(controls: [control])
+        pad.beat = beat
         board = ControlBoard([control])
     }
 
@@ -93,28 +95,82 @@ private final class DemoFinger {
     }
 }
 
-/// Calls back for every picture on the screen while it can be seen.
-private struct DemoClock: NSViewRepresentable {
-    /// Gets the seconds since the last time.
-    let step: @MainActor (Double) -> Void
-    /// For people who don't want things to move: this many seconds pass at once, and then it stays like that.
-    let still: Double
+/// When SwiftUI may draw a demo. Its springs would otherwise go on for every picture on the screen, also between those of the clock.
+@MainActor
+final class DemoBeat {
+    /// SwiftUI draws while AppKit lays it out. In between two beats, that waits.
+    final class View<Content: SwiftUI.View>: NSHostingView<Content>, Beating {
+        weak var beat: DemoBeat? { didSet { beat?.views.add(self) } }
+        private var isDue = true
 
-    func makeNSView(context: Context) -> ClockView { ClockView(step, still: still) }
+        override func layout() {
+            if let beat, beat.isOn, !isDue { return beat.waiting.add(self) }
+            isDue = false
+            super.layout()
+        }
+
+        func beatCame() { isDue = true }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+
+    private var isOn = false
+    private let views = NSHashTable<NSView>.weakObjects(), waiting = NSHashTable<NSView>.weakObjects()
+
+    fileprivate func come() {
+        isOn = true
+        for view in views.allObjects { (view as? Beating)?.beatCame() }
+        goOn()
+    }
+
+    /// The clock stands still. Nothing has to wait for it.
+    fileprivate func stop() {
+        isOn = false
+        goOn()
+    }
+
+    private func goOn() {
+        waiting.allObjects.forEach { $0.needsLayout = true }
+        waiting.removeAllObjects()
+    }
+}
+
+@MainActor
+private protocol Beating { func beatCame() }
+
+@MainActor
+protocol Demo {
+    var beat: DemoBeat { get }
+    /// Gets the seconds since the last time.
+    func step(by seconds: Double)
+    /// For people who don't want things to move: this many seconds pass at once, and then it stays like that.
+    var still: Double { get }
+}
+
+/// Plays all demos while they can be seen. There is one clock for everything that moves in them, with at most 60 pictures a second: macOS draws
+/// the glass again for each, and two clocks could take turns and add up to 120.
+struct DemoClock: NSViewRepresentable {
+    let demos: [Demo]
+
+    func makeNSView(context: Context) -> ClockView { ClockView(demos) }
     func updateNSView(_ view: ClockView, context: Context) {}
 
     final class ClockView: NSView {
-        private let step: @MainActor (Double) -> Void
-        private let still: Double
-        private lazy var ticker = Ticker(for: self) { [weak self] in
-            guard let self, let window, window.isVisible, window.occlusionState.contains(.visible) else { return false }
-            step($0)
+        private let demos: [Demo]
+        private lazy var ticker = Ticker(for: self, rate: 60) { [weak self] seconds in
+            guard let self else { return false }
+            guard let window, window.isVisible, window.occlusionState.contains(.visible) else {
+                demos.forEach { $0.beat.stop() }
+                return false
+            }
+            for demo in demos {
+                demo.step(by: seconds)
+                demo.beat.come()
+            }
             return true
         }
 
-        init(_ step: @escaping @MainActor (Double) -> Void, still: Double) {
-            self.step = step
-            self.still = still
+        init(_ demos: [Demo]) {
+            self.demos = demos
             super.init(frame: .zero)
         }
 
@@ -124,6 +180,7 @@ private struct DemoClock: NSViewRepresentable {
             super.viewDidMoveToWindow()
             NotificationCenter.default.removeObserver(self)
             ticker.stop()
+            demos.forEach { $0.beat.stop() }
             guard let window else { return }
             // It stops when the window closes, and goes on when that is there again.
             NotificationCenter.default.addObserver(self, selector: #selector(start), name: NSWindow.didBecomeKeyNotification, object: window)
@@ -138,7 +195,12 @@ private struct DemoClock: NSViewRepresentable {
 
         @objc private func start() {
             guard NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return ticker.start() }
-            for _ in 0..<Int(still * 30) { step(1.0 / 30) }
+            // Once they are there.
+            DispatchQueue.main.async { [demos] in
+                MainActor.assumeIsolated {
+                    for demo in demos { for _ in 0..<Int(demo.still * 30) { demo.step(by: 1.0 / 30) } }
+                }
+            }
         }
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -174,7 +236,7 @@ private struct DemoPad: View {
     var body: some View {
         // For the shadow of a control at the edge.
         let edge = 40 * scale
-        Apart(content: DemoScene(model: model, size: size, scale: scale).padding(edge))
+        Apart(content: DemoScene(model: model, size: size, scale: scale).padding(edge), beat: model.beat)
             .padding(-edge)
             .frame(width: size.width, height: size.height)
     }
@@ -201,28 +263,28 @@ private struct DemoScene: View {
 /// Draws something that always moves apart from the rest of the window. Otherwise SwiftUI goes over the whole window for each of its pictures.
 private struct Apart<Content: View>: NSViewRepresentable {
     let content: Content
+    let beat: DemoBeat?
 
     func makeNSView(context: Context) -> NSHostingView<Content> {
-        let view = ApartView(rootView: content)
+        let view = DemoBeat.View(rootView: content)
+        view.beat = beat
         view.sizingOptions = []
         return view
     }
     func updateNSView(_ view: NSHostingView<Content>, context: Context) { view.rootView = content }
     /// Otherwise AppKit measures it again each time.
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSHostingView<Content>, context: Context) -> CGSize? { proposal.replacingUnspecifiedDimensions() }
-
-    private final class ApartView: NSHostingView<Content> {
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    }
 }
 
 // MARK: Jump to Finger Position
 
 /// A finger touches the volume away from where it is, twice.
 @MainActor
-final class JumpDemo {
+final class JumpDemo: Demo {
+    let still = 2.4
     private let finger = DemoFinger(Control(.volume, area: PadArea(left: 0, right: 1, bottom: 0.3, top: 0.7)))
     fileprivate var pad: TrackpadModel { finger.pad }
+    var beat: DemoBeat { finger.beat }
     fileprivate var jumps: Bool? {
         didSet { if jumps != oldValue { play() } }
     }
@@ -237,7 +299,7 @@ final class JumpDemo {
         ], jumpsToFinger: jumps == true)
     }
 
-    fileprivate func step(by seconds: Double) {
+    func step(by seconds: Double) {
         if case .changed(let new) = finger.step(by: seconds, level: level) { level = new }
         pad.items.first?.latestLevel.set(level)
     }
@@ -250,7 +312,6 @@ struct JumpPicture: View {
     var body: some View {
         demo.jumps = jumps
         return DemoPad(model: demo.pad, size: CGSize(width: 344, height: 215), scale: 1)
-            .background { DemoClock(step: { [demo] in demo.step(by: $0) }, still: 2.4) }
     }
 }
 
@@ -258,9 +319,11 @@ struct JumpPicture: View {
 
 /// A finger goes through a row of apps, and down to the windows of one of them if they are shown.
 @MainActor
-final class WindowsDemo {
+final class WindowsDemo: Demo {
+    let still = 4.5
     private let finger = DemoFinger(Control(.apps, area: PadArea(left: 0.06, right: 0.94, bottom: 0.14, top: 0.86)))
     fileprivate var pad: TrackpadModel { finger.pad }
+    var beat: DemoBeat { finger.beat }
     fileprivate var showsWindows: Bool? {
         didSet { if showsWindows != oldValue { play() } }
     }
@@ -294,14 +357,16 @@ final class WindowsDemo {
 
     fileprivate func draw(in row: AppRowContent) {
         self.row = row
+        row.isDriven = true
         row.draw(icons, names: Self.names)
         row.show(Reach(choice: Choice(index: 0, count: Self.names.count), position: 0.5), nil, nil, isNew: true)
         row.letGo()
         play()
     }
 
-    fileprivate func step(by seconds: Double) {
+    func step(by seconds: Double) {
         guard let row else { return }
+        defer { row.drive(by: seconds) }
         let count = Self.names.count, shows = showsWindows == true
         _ = finger.step(by: seconds, count: count) { shows && $0 == Self.chosen ? Parts(count: Self.windows.count, first: 0) : .none }
         guard let reach = finger.board.reach ?? finger.board.rest(count: count) else { return row.letGo() }
@@ -323,7 +388,6 @@ struct WindowsPicture: View {
             DemoPad(model: demo.pad, size: CGSize(width: 136, height: 78), scale: 0.4)
             Spacer(minLength: 0)
         }
-        .background { DemoClock(step: { [demo] in demo.step(by: $0) }, still: 4.5) }
     }
 }
 

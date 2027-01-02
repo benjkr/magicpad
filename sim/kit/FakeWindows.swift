@@ -315,12 +315,19 @@ final class FakeLink: CADisplayLink {
     }
 
     static func tickAll() {
+        frames += 1
         for tick in ticks where tick.isRunning && !tick.link.isPaused {
+            // One that wants fewer pictures than the screen shows leaves some out, at the same time as the others.
+            guard frames % tick.link.every == 0 else { continue }
             // One can stop another.
             if ticks.contains(where: { $0.link === tick.link }) { _ = tick.target?.perform(tick.action, with: tick.link) }
         }
     }
 
+    private static var frames = 0, rates: [ObjectIdentifier: CAFrameRateRange] = [:]
+    private var every: Int { MainActor.assumeIsolated {
+        preferredFrameRateRange.maximum > 0 ? max(Int((Sim.shared.fps / Double(preferredFrameRateRange.maximum)).rounded(.up)), 1) : 1
+    } }
     private static var paused: Set<ObjectIdentifier> = []
     override var isPaused: Bool {
         get { Self.paused.contains(ObjectIdentifier(self)) }
@@ -332,7 +339,10 @@ final class FakeLink: CADisplayLink {
     override func remove(from loop: RunLoop, forMode mode: RunLoop.Mode) { invalidate() }
     override func invalidate() { Self.ticks.removeAll { $0.link === self } }
     override var timestamp: CFTimeInterval { CACurrentMediaTime() }
-    override var targetTimestamp: CFTimeInterval { CACurrentMediaTime() + duration }
+    override var targetTimestamp: CFTimeInterval { CACurrentMediaTime() + duration * Double(every) }
     override var duration: CFTimeInterval { MainActor.assumeIsolated { 1 / Sim.shared.fps } }
-    override var preferredFrameRateRange: CAFrameRateRange { get { .default } set {} }
+    override var preferredFrameRateRange: CAFrameRateRange {
+        get { Self.rates[ObjectIdentifier(self)] ?? .default }
+        set { Self.rates[ObjectIdentifier(self)] = newValue }
+    }
 }

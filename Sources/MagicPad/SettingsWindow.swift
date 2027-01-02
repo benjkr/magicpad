@@ -328,6 +328,8 @@ final class TrackpadModel: ObservableObject {
     /// Only the proportions matter.
     @Published var trackpadSize = CGSize(width: 16, height: 10)
     let touches = Live<[Touch]>([])
+    /// Only for the small trackpads of the demos in General: when they may be drawn.
+    var beat: DemoBeat?
     let slidingFinger = Live<Int32?>(nil)
     let activity = Live(Activity.idle)
     /// The keys that are held, for the keyboard, also those that the user didn't choose.
