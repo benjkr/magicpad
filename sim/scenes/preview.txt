@@ -1,0 +1,40 @@
+# Switch Apps with the chosen window large in the middle: step by step, very fast there and back, down to the windows of an app, and letting go
+control apps .05 .95 .3 .7
+region 0 0 1920 1080
+notch 190 32
+trackpad on
+wait .3
+option down
+touch .30 .42
+wait .4
+slide .36 .42 .15
+wait .5
+still app
+slide .42 .42 .15
+wait .4
+slide .48 .42 .15
+wait .4
+slide .42 .42 .15
+wait .5
+slide .66 .42 .3
+wait .05
+slide .36 .42 .3
+wait .05
+slide .60 .42 .3
+wait .05
+slide .36 .42 .3
+wait .6
+slide .36 .32 .15
+wait .5
+still window
+slide .45 .32 .15
+wait .4
+still window2
+slide .54 .32 .15
+wait .4
+slide .36 .32 .2
+wait .5
+lift
+wait .2
+option up
+wait .8

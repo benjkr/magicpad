@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let appRow = AppRow()
     private lazy var guide = PermissionGuide()
     private let queueDrawer = QueueDrawer()
+    private let preview = WindowPreview()
     private var settingsWindow: SettingsWindow?
     private lazy var tracker = SlideTracker(debug: debug)
     private let pointer = PointerLock()
@@ -118,6 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 ControlActions.swipe(kind, skip) { [weak self] in self?.show($0) }
             case .reached(let entries, let reach, let windows, let part):
                 appRow.show(entries, reach, windows, part)
+                preview.show(entries, reach, windows, part)
             case .opened(let songs):
                 queueDrawer.open(songs)
             case .went(let place):
@@ -138,6 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 pointer.release()
                 overlay.hide()
                 appRow.hide()
+                preview.hide()
                 settingsWindow?.slideEnded()
                 if touched == .apps {
                     guide.switchAppsClosed { [weak self] in self.map { $0.tracker.isActive || $0.pointer.staysFrozen } ?? true }
@@ -257,7 +260,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let recorder = PerformanceRecorder.shared
         recorder.scene = { [weak self] in
             guard let self else { return nil }
-            let scenes = [settingsWindow?.scene, overlay.scene, appRow.scene, queueDrawer.scene, guide.scene].compactMap { $0 }
+            let scenes = [settingsWindow?.scene, overlay.scene, appRow.scene, preview.scene, queueDrawer.scene, guide.scene].compactMap { $0 }
             return scenes.isEmpty ? nil : scenes.joined(separator: " + ")
         }
         recorder.settings = { [weak self] in
