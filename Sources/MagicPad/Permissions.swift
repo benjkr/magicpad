@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import MagicPadCore
+import notify
 
 /// What macOS has to allow for the windows in Switch Apps. Nothing here may be asked on the trackpad's thread.
 enum Permission: String, CaseIterable, Sendable {
@@ -28,14 +29,24 @@ enum Permission: String, CaseIterable, Sendable {
                 : words.contains("\(rawValue):some") ? .someApps : .missing
         }
         #endif
+        let known = heard
+        guard known != .allowed, isMoreForNew(than: known) else { return known }
+        // It may have heard just now.
+        let now = heard
+        return now == known ? .afterRestart : now
+    }
+
+    /// What macOS tells this MagicPad.
+    private var heard: PermissionState {
         switch self {
         case .accessibility: return AppWindows.state
-        case .screenRecording: return WindowPictures.isAllowed ? .allowed : Self.isRecordingAllowedForNew ? .afterRestart : .missing
+        case .screenRecording: return WindowPictures.isAllowed ? .allowed : .missing
         }
     }
 
     /// Makes macOS list MagicPad in System Settings. For the screen, macOS opens a question of its own the first time.
     func request() {
+        Self.lock.withLock { _ = Self.requested.insert(self) }
         switch self {
         case .accessibility where Self.needsOverride: AppWindows.requestOverride()
         case .accessibility:
@@ -47,9 +58,7 @@ enum Permission: String, CaseIterable, Sendable {
             AXUIElementSetMessagingTimeout(element, 0.25)
             var value: CFTypeRef?
             _ = AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &value)
-        case .screenRecording:
-            Self.lock.withLock { Self.wasRecordingRequested = true }
-            CGRequestScreenCaptureAccess()
+        case .screenRecording: CGRequestScreenCaptureAccess()
         }
     }
 
@@ -60,23 +69,47 @@ enum Permission: String, CaseIterable, Sendable {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?\(page)")!)
     }
 
-    // MARK: Screen recording
+    // MARK: What a running MagicPad misses
 
-    private static let checkOption = "--may-record"
+    /// Followed by the name of a permission, and by `all` if it has to be for all apps.
+    private static let checkOption = "--is-allowed"
     private static let lock = NSLock()
-    /// Since this MagicPad started. Before that, there is nothing it could have missed.
-    private static var wasRecordingRequested = false
+    /// Since this MagicPad started.
+    private static var requested: Set<Permission> = []
+    /// What a new one said last, what this one had heard then, and how often something had changed.
+    private static var answers: [Permission: (isMore: Bool, known: PermissionState, changes: Int)] = [:]
+    private static var changes = 0
+    /// macOS posts this when the user has allowed or forbidden something, to any app.
+    private static let news: Int32? = {
+        var token: Int32 = 0
+        return notify_register_check("com.apple.tcc.access.changed", &token) == UInt32(NOTIFY_STATUS_OK) ? token : nil
+    }()
 
-    /// A program that is running may not hear that it was just allowed. A new one knows. It is on its own, so another
-    /// program that someone put in its place only finds out about itself.
-    private static var isRecordingAllowedForNew: Bool {
-        guard lock.withLock({ wasRecordingRequested }), let program = Bundle.main.executableURL else { return false }
-        return (try? Program(program.path, [checkOption]).wait()) == true
+    /// A program that is running may not hear that it was just allowed: for the screen, and since macOS 27.3 also for other apps. A new
+    /// one knows. Starting one takes a while, so this only asks again after a change, or while the user is on the way to allow it.
+    private func isMoreForNew(than known: PermissionState) -> Bool {
+        // Before, macOS always told a running one too.
+        guard self != .accessibility || AppWindows.needsOverride else { return false }
+        let (last, changes, isRequested) = Self.lock.withLock {
+            var isNew: Int32 = 0
+            if let news = Self.news, notify_check(news, &isNew) == UInt32(NOTIFY_STATUS_OK), isNew != 0 { Self.changes += 1 }
+            return (Self.answers[self], Self.changes, Self.requested.contains(self))
+        }
+        if let last, !isRequested, last.known == known, last.changes == changes { return last.isMore }
+        // It is on its own, so another program that someone put in its place only finds out about itself.
+        guard let program = Bundle.main.executableURL else { return false }
+        let isMore = (try? Program(program.path, [Self.checkOption, rawValue] + (known == .someApps ? ["all"] : [])).wait()) == true
+        Self.lock.withLock { Self.answers[self] = (isMore, known, changes) }
+        return isMore
     }
 
     /// For the copy that is only started to ask. Call this before anything else.
     static func answerIfAsked() {
-        if CommandLine.arguments.contains(checkOption) { exit(WindowPictures.isAllowed ? 0 : 1) }
+        let words = CommandLine.arguments
+        guard let place = words.firstIndex(of: checkOption) else { return }
+        guard words.indices.contains(place + 1), let permission = Permission(rawValue: words[place + 1]) else { exit(1) }
+        let state = permission.heard
+        exit(state == .allowed || state == .someApps && !words.contains("all") ? 0 : 1)
     }
 
     // MARK: What is on the screen
